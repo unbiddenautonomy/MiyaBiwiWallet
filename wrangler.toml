@@ -1,0 +1,37 @@
+# One Worker serves both the PWA (static assets from ./public) and the JSON API under /api/*.
+# Deployed by Cloudflare Workers Builds with: npx wrangler deploy
+name = "miyabiwiwallet"
+main = "src/index.js"
+compatibility_date = "2026-07-01"
+workers_dev = true
+preview_urls = false
+
+# Static frontend. Requests to /api/* run the Worker first; everything else is served
+# straight from ./public (free, and doesn't count against Worker request limits).
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+# D1 database. No database_id is needed: Wrangler (4.45+) creates "miyabiwiwallet-db" on the
+# first deploy and keeps it linked. The Worker creates its tables on first use from schema.sql.
+[[d1_databases]]
+binding = "DB"
+database_name = "miyabiwiwallet-db"
+
+# Lets the Worker import schema.sql as a string for automatic table creation.
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
+
+[vars]
+# Used when a request doesn't send the phone's local date.
+APP_TIMEZONE = "Asia/Kolkata"
+# Comma-separated origins allowed to call the API cross-origin (e.g. "http://localhost:5173").
+# The app itself is same-origin, so this stays empty in production.
+ALLOWED_ORIGINS = ""
+
+[observability]
+enabled = true
