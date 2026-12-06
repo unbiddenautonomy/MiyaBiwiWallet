@@ -1,0 +1,21 @@
+{
+  "name": "miyabiwiwallet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared expense tracker PWA for a couple, running on a Cloudflare Worker (static assets + API) and D1.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 execute miyabiwiwallet-db --local --file=./schema.sql",
+    "db:remote": "wrangler d1 execute miyabiwiwallet-db --remote --file=./schema.sql"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "miniflare": "^4.20260730.0",
+    "wrangler": "^4.171.0"
+  }
+}
