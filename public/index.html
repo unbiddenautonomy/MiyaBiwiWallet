@@ -25,7 +25,6 @@
     @layer base {
       html { -webkit-tap-highlight-color: transparent; }
       body { padding-bottom: env(safe-area-inset-bottom); }
-      input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
     }
   </style>
   <style>
@@ -101,13 +100,34 @@
         </div>
         <p id="mic-status" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
 
-        <!-- What the parser understood -->
-        <div id="preview" class="flex flex-wrap gap-2 text-sm empty:hidden" aria-live="polite"></div>
-
+        <!-- Fields fill in live from the note above; editing one keeps your value. -->
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="add-date" class="block text-xs font-medium text-slate-500 mb-1">Date</label>
-            <input id="add-date" type="date" class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base bg-white">
+            <label for="add-amount" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+              <span>Amount (₹)</span>
+              <span id="amount-state" class="font-normal"></span>
+            </label>
+            <input id="add-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0"
+              class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base font-semibold tabular focus:outline-none focus:ring-2 focus:ring-slate-800">
+          </div>
+          <div>
+            <label for="add-category" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+              <span>Category</span>
+              <span id="category-state" class="font-normal"></span>
+            </label>
+            <select id="add-category" class="w-full h-11 rounded-xl border border-slate-300 px-2 text-base bg-white focus:outline-none focus:ring-2 focus:ring-slate-800">
+              <option value="">✨ Auto</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-date" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
+              <span>Date</span>
+              <span id="date-state" class="font-normal"></span>
+            </label>
+            <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 ">
+              <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="add-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+              <input id="add-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
+            </div>
           </div>
           <div>
             <span class="block text-xs font-medium text-slate-500 mb-1">Spent by</span>
@@ -118,30 +138,7 @@
           </div>
         </div>
 
-        <details id="overrides" class="group rounded-xl border border-slate-200">
-          <summary class="cursor-pointer select-none list-none px-3 py-2.5 text-sm font-medium text-slate-600 flex items-center justify-between">
-            Adjust amount, category or description
-            <span class="text-slate-400 group-open:rotate-180 transition">▾</span>
-          </summary>
-          <div class="grid grid-cols-2 gap-3 px-3 pb-3">
-            <div>
-              <label for="ov-amount" class="block text-xs font-medium text-slate-500 mb-1">Amount (₹)</label>
-              <input id="ov-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Auto"
-                class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base">
-            </div>
-            <div>
-              <label for="ov-category" class="block text-xs font-medium text-slate-500 mb-1">Category</label>
-              <select id="ov-category" class="w-full h-11 rounded-xl border border-slate-300 px-2 text-base bg-white">
-                <option value="">✨ Auto-detect</option>
-              </select>
-            </div>
-            <div class="col-span-2">
-              <label for="ov-description" class="block text-xs font-medium text-slate-500 mb-1">Description</label>
-              <input id="ov-description" type="text" maxlength="200" placeholder="Auto from what you typed"
-                class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base">
-            </div>
-          </div>
-        </details>
+        <p id="entry-summary" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
 
         <button id="add-btn" type="submit"
           class="w-full h-12 rounded-xl bg-slate-800 text-white font-semibold text-base active:scale-[0.99] transition disabled:opacity-50">
@@ -158,7 +155,10 @@
         <button id="prev-btn" type="button" aria-label="Previous period"
           class="size-11 shrink-0 rounded-xl border border-slate-300 text-lg active:bg-slate-100">‹</button>
         <label for="explore-date" class="sr-only">Explore date</label>
-        <input id="explore-date" type="date" class="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 px-3 text-base bg-white">
+        <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 flex-1 min-w-0">
+          <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="explore-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+          <input id="explore-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
+        </div>
         <button id="next-btn" type="button" aria-label="Next period"
           class="size-11 shrink-0 rounded-xl border border-slate-300 text-lg active:bg-slate-100">›</button>
         <button id="today-btn" type="button" class="h-11 shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-medium active:bg-slate-100">Today</button>
@@ -215,7 +215,7 @@
       </div>
     </section>
 
-    <p class="text-center text-xs text-slate-400 pb-6">Voice: say "full stop" for a full stop and "done" or "end note" to finish. Tap a category badge to change it, or an expense to edit or delete it.</p>
+    <p class="text-center text-xs text-slate-400 pb-6">Voice: say "full stop", "comma" or "hyphen" for punctuation, and "done" or "end note" to finish. Tap a category badge to change it, or an expense to edit or delete it.</p>
   </main>
 
   <!-- Edit sheet -->
@@ -245,7 +245,10 @@
         </div>
         <div>
           <label for="edit-date" class="block text-xs font-medium text-slate-500 mb-1">Date</label>
-          <input id="edit-date" type="date" required class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base bg-white">
+          <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 ">
+            <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="edit-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <input id="edit-date" type="date" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
+          </div>
         </div>
         <div class="col-span-2">
           <label for="edit-description" class="block text-xs font-medium text-slate-500 mb-1">Description</label>
@@ -451,7 +454,6 @@
     const state = {
       profile: USERS.includes(storageGet(STORAGE.user, '')) ? storageGet(STORAGE.user, '') : null,
       spentBy: null,
-      addDateTouched: false,
       view: ['day', 'week', 'month'].includes(storageGet(STORAGE.view, '')) ? storageGet(STORAGE.view, '') : 'day',
       exploreDate: todayStr(),
       expenses: [],
@@ -503,110 +505,181 @@
     }));
 
     // ------------------------------------------------------------------
-    // Add form: live parse preview, overrides, submit
+    // Date fields: always shown as dd/mm/yyyy, whatever the phone's locale
+    // ------------------------------------------------------------------
+    function formatDdMmYyyy(s) {
+      if (!s) return '';
+      const [y, m, d] = s.split('-');
+      return `${d}/${m}/${y}`;
+    }
+    function syncDateLabel(input) {
+      const label = document.querySelector(`[data-date-label="${input.id}"]`);
+      if (!label) return;
+      label.textContent = input.value ? formatDdMmYyyy(input.value) : 'dd/mm/yyyy';
+    }
+    function relativeDay(v) {
+      if (v === todayStr()) return 'Today';
+      if (v === addDays(todayStr(), -1)) return 'Yesterday';
+      return '';
+    }
+    function setDate(input, value) {
+      input.value = value;
+      syncDateLabel(input);
+    }
+    $$('.date-field input[type="date"]').forEach((input) => {
+      input.addEventListener('input', () => syncDateLabel(input));
+      input.addEventListener('change', () => syncDateLabel(input));
+      // Desktop browsers only open the calendar from the icon; open it from anywhere in the field.
+      input.addEventListener('click', () => {
+        if (typeof input.showPicker === 'function') {
+          try { input.showPicker(); } catch { /* not allowed here; the native control still works */ }
+        }
+      });
+    });
+
+    // ------------------------------------------------------------------
+    // Add form: the note is parsed live and fills Amount, Category and Date.
+    // A field you edit yourself stops following the note until the form resets.
     // ------------------------------------------------------------------
     const quickText = $('#quick-text');
     const addDate = $('#add-date');
-    const ovAmount = $('#ov-amount');
-    const ovCategory = $('#ov-category');
-    const ovDescription = $('#ov-description');
+    const addAmount = $('#add-amount');
+    const addCategory = $('#add-category');
 
     for (const c of CATEGORIES) {
       const opt = document.createElement('option');
       opt.value = c;
       opt.textContent = `${CATEGORY_META[c].emoji} ${c}`;
-      ovCategory.appendChild(opt);
+      addCategory.appendChild(opt);
     }
 
-    addDate.value = todayStr();
-    addDate.max = addDays(todayStr(), 365);
-    addDate.addEventListener('change', () => { state.addDateTouched = true; updatePreview(); });
-
+    const entry = { amountManual: false, categoryManual: false, dateManual: false };
+    let lastParse = null;
+    let lastParsedText = '';
     let parseTimer = null;
     let parseSeq = 0;
-    let lastParse = null;
 
-    function chip(html, extra = '') {
-      return `<span class="inline-flex items-center gap-1 rounded-full px-3 py-1 ${extra}">${html}</span>`;
+    function stateBadge(el, mode, field) {
+      if (mode === 'auto') {
+        el.innerHTML = '<span class="text-amber-600">✨ from note</span>';
+      } else if (mode === 'manual') {
+        el.innerHTML = `<button type="button" data-reset="${field}" class="text-sky-700 underline">↺ use note</button>`;
+      } else {
+        el.innerHTML = '';
+      }
     }
 
-    function renderPreview() {
-      const box = $('#preview');
+    function renderEntryState() {
       const text = quickText.value.trim();
-      if (!text && !ovAmount.value) { box.innerHTML = ''; return; }
+      const noteHasDate = Boolean(lastParse && lastParse.date_offset_days);
+      stateBadge($('#amount-state'), entry.amountManual ? (text ? 'manual' : '') : (addAmount.value ? 'auto' : ''), 'amount');
+      stateBadge($('#category-state'), entry.categoryManual ? (text ? 'manual' : '') : (addCategory.value ? 'auto' : ''), 'category');
+      const dateMode = entry.dateManual ? (noteHasDate ? 'manual' : '') : (noteHasDate ? 'auto' : '');
+      stateBadge($('#date-state'), dateMode, 'date');
+      if (!dateMode) $('#date-state').textContent = relativeDay(addDate.value);
+
+      const summary = $('#entry-summary');
+      if (!text || !lastParse) { summary.textContent = ''; return; }
       const parts = [];
-      const amount = ovAmount.value ? Number(ovAmount.value) : lastParse && lastParse.amount;
-      if (amount) parts.push(chip(`<strong>${escapeHtml(fmt(amount))}</strong>`, 'bg-slate-800 text-white'));
-      else if (text && lastParse) parts.push(chip('No amount found. Add a number', 'bg-amber-100 text-amber-900'));
+      if (lastParse.description) parts.push(`Saved as “${lastParse.description}”`);
+      if (!lastParse.amount && !entry.amountManual) parts.push('no amount found in the note, so enter it above');
+      summary.textContent = parts.join(' · ');
+    }
 
-      const category = ovCategory.value || (lastParse && lastParse.category);
-      if (category) {
-        const auto = !ovCategory.value;
-        parts.push(chip(`${CATEGORY_META[category].emoji} ${escapeHtml(category)}${auto ? ' <span title="Auto-categorized">✨</span>' : ''}`, 'bg-slate-100 text-slate-700'));
-      }
-      const desc = ovDescription.value.trim() || (lastParse && lastParse.description);
-      if (desc) parts.push(chip(escapeHtml(desc), 'bg-slate-100 text-slate-600'));
+    function applyParse(result) {
+      lastParse = result;
+      if (!entry.amountManual) addAmount.value = result && result.amount ? String(result.amount) : '';
+      if (!entry.categoryManual) addCategory.value = result && (result.amount || result.description) ? result.category : '';
+      if (!entry.dateManual) setDate(addDate, (result && result.expense_date) || todayStr());
+      renderEntryState();
+    }
 
-      const effectiveDate = state.addDateTouched ? addDate.value : (lastParse && lastParse.expense_date) || addDate.value;
-      if (effectiveDate && effectiveDate !== todayStr()) parts.push(chip(`📅 ${escapeHtml(friendlyDay(effectiveDate))}`, 'bg-sky-100 text-sky-800'));
-      box.innerHTML = parts.join('');
+    async function parseNow(text) {
+      const seq = ++parseSeq;
+      const result = await api('/parse', { method: 'POST', body: { text, today: todayStr() } });
+      if (seq !== parseSeq) return;
+      lastParsedText = text;
+      applyParse(result);
     }
 
     function updatePreview() {
       clearTimeout(parseTimer);
       const text = quickText.value.trim();
-      if (!text) { lastParse = null; renderPreview(); return; }
-      parseTimer = setTimeout(async () => {
-        const seq = ++parseSeq;
-        try {
-          const result = await api('/parse', { method: 'POST', body: { text, today: todayStr() } });
-          if (seq !== parseSeq) return;
-          lastParse = result;
-          renderPreview();
-        } catch { /* preview is best-effort; submit reports real errors */ }
-      }, 250);
+      if (!text) {
+        parseSeq += 1;
+        lastParsedText = '';
+        applyParse(null);
+        return;
+      }
+      parseTimer = setTimeout(() => { parseNow(text).catch(() => { /* best-effort; submit reports errors */ }); }, 250);
     }
 
     quickText.addEventListener('input', updatePreview);
-    [ovAmount, ovCategory, ovDescription].forEach((el) => el.addEventListener('input', renderPreview));
+    addAmount.addEventListener('input', () => {
+      entry.amountManual = addAmount.value !== '';
+      renderEntryState();
+    });
+    addCategory.addEventListener('change', () => {
+      entry.categoryManual = addCategory.value !== '';
+      renderEntryState();
+    });
+    addDate.addEventListener('change', () => {
+      entry.dateManual = true;
+      renderEntryState();
+    });
+    $('#add-form').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-reset]');
+      if (!btn) return;
+      entry[`${btn.dataset.reset}Manual`] = false;
+      applyParse(lastParse);
+    });
 
     function resetAddForm() {
       quickText.value = '';
-      ovAmount.value = '';
-      ovCategory.value = '';
-      ovDescription.value = '';
-      $('#overrides').open = false;
-      addDate.value = todayStr();
-      state.addDateTouched = false;
+      entry.amountManual = false;
+      entry.categoryManual = false;
+      entry.dateManual = false;
+      lastParsedText = '';
+      parseSeq += 1;
+      clearTimeout(parseTimer);
+      applyParse(null);
       state.spentBy = state.profile;
-      lastParse = null;
       renderPills();
-      renderPreview();
     }
 
     let submitting = false;
     async function submitExpense() {
       if (submitting) return;
-      const text = quickText.value.trim();
-      if (!text && !ovAmount.value) {
-        toast('Type or say something like "Swiggy dinner 480"');
-        quickText.focus();
-        return;
-      }
-      if (ovAmount.value && !(Number(ovAmount.value) > 0)) {
-        toast('Amount must be more than zero');
-        return;
-      }
-      const body = { user_name: state.spentBy || state.profile || 'Husband', today: todayStr() };
-      if (text) body.text = text;
-      if (ovAmount.value) body.amount = Number(ovAmount.value);
-      if (ovCategory.value) body.category = ovCategory.value;
-      if (ovDescription.value.trim()) body.description = ovDescription.value.trim();
-      if (state.addDateTouched || addDate.value !== todayStr()) body.expense_date = addDate.value;
-
       submitting = true;
       $('#add-btn').disabled = true;
       try {
+        const text = quickText.value.trim();
+        // Make sure the fields reflect the latest note before saving.
+        if (text && text !== lastParsedText) {
+          clearTimeout(parseTimer);
+          await parseNow(text);
+        }
+        if (!text && !addAmount.value) {
+          toast('Type or say something like "Swiggy dinner 480"');
+          quickText.focus();
+          return;
+        }
+        const amount = Number(addAmount.value);
+        if (!(amount > 0)) {
+          toast('Enter the amount');
+          addAmount.focus();
+          return;
+        }
+        const body = {
+          user_name: state.spentBy || state.profile || 'Husband',
+          today: todayStr(),
+          amount,
+          expense_date: addDate.value || todayStr(),
+        };
+        if (text) body.text = text;
+        // Only a category you picked is sent; otherwise the server auto-categorizes (✨).
+        if (entry.categoryManual && addCategory.value) body.category = addCategory.value;
+
         const { expense } = await api('/expenses', { method: 'POST', body });
         const auto = expense.is_auto_categorized ? ' ✨' : '';
         toast(`Added ${fmt(expense.amount)} · ${expense.category}${auto}${expense.expense_date !== todayStr() ? ` · ${friendlyDay(expense.expense_date)}` : ''}`);
@@ -641,7 +714,7 @@
     const micBtn = $('#mic-btn');
     const micStatus = $('#mic-status');
     const MAX_LISTEN_MS = 90000; // safety cap so the mic never stays on indefinitely
-    const LISTENING_HINT = 'Listening… say "full stop" for a full stop, and "done" or "end note" when finished.';
+    const LISTENING_HINT = 'Listening… say "full stop", "comma" or "hyphen" for punctuation, and "done" or "end note" to finish.';
     let recognition = null;
     let listening = false;
     // Dictation keeps going across pauses: each recognition session adds a chunk, and a new
@@ -787,7 +860,7 @@
     async function loadExplorer() {
       const range = rangeFor(state.view, state.exploreDate);
       state.range = range;
-      exploreDate.value = state.exploreDate;
+      setDate(exploreDate, state.exploreDate);
       renderViewTabs();
       $('#period-label').textContent = periodLabel(state.view, range);
       const seq = ++state.loadSeq;
@@ -1104,7 +1177,7 @@
       renderSheetCategories(expense.category);
       $('#edit-amount').value = expense.amount;
       $('#edit-description').value = expense.description;
-      $('#edit-date').value = expense.expense_date;
+      setDate($('#edit-date'), expense.expense_date);
       renderEditUser(expense.user_name);
       sheet.hidden = false;
     }
@@ -1211,7 +1284,7 @@
     // Keep "today" correct if the app stays open past midnight.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
-      if (!state.addDateTouched && addDate.value !== todayStr()) addDate.value = todayStr();
+      if (!entry.dateManual && !quickText.value.trim() && addDate.value !== todayStr()) setDate(addDate, todayStr());
       loadExplorer();
     });
 
@@ -1228,6 +1301,7 @@
     }
     renderPills();
     renderViewTabs();
+    applyParse(null); // date defaults to today
     loadExplorer();
 
     if ('serviceWorker' in navigator) {

@@ -13,16 +13,21 @@ your two email addresses, so there's no login code to maintain.
 - **Husband / Wife switcher** in the top bar, remembered per phone. A "Spent by" toggle in the form lets
   either person log for the other without changing their phone's default.
 - **Voice input** with the browser's Web Speech API (Chrome on Android, Safari on iOS), plus a text box
-  and a date picker that defaults to today. The mic keeps listening through pauses: say **"full stop"**
-  to add a full stop, and **"done"** or **"end note"** to finish (or tap the mic, or stay silent).
-  Optional "Auto-add after voice" saves the expense as soon as you finish.
+  and a date picker that defaults to today (dates always show as dd/mm/yyyy). The mic keeps listening
+  through pauses: say **"full stop"**, **"comma"** or **"hyphen"** for punctuation, and **"done"** or
+  **"end note"** to finish (or tap the mic, or stay silent). Optional "Auto-add after voice" saves the
+  expense as soon as you finish.
+- **Live entry fields**: Amount, Category and Date fill in from your note as you type or speak (marked
+  ✨ from note). Change any of them and your value sticks; tap "↺ use note" to go back.
 - **Smart parsing** in the Worker: amounts like `480`, `₹1,200`, `rs.350`, `2.5k`, `1.5 lakh`,
   `four hundred eighty`, `one fifty`; ignores quantities and times (`2 kg onions 80` → ₹80); understands
-  *today / yesterday / day before yesterday*. A live preview shows what was understood before you save,
-  and you can override amount, category and description.
-- **Auto-categorization** into 9 categories using a weighted map of about 750 keywords, including 300+
-  Indian and global merchants (Swiggy, Zomato, Blinkit, Zepto, Instamart, DMart, BigBasket, Uber, Ola, Rapido, Amazon,
-  Flipkart, Myntra, Apollo, 1mg, Netflix, BookMyShow, Jio, Airtel, BESCOM, Urban Company...). Auto-picked
+  *today / yesterday / day before yesterday*.
+- **Auto-categorization** into 9 categories using a weighted map of about 1,500 keywords, including 400+
+  Indian and global merchants and brands (Swiggy, Zomato, Blinkit, Zepto, Instamart, DMart, BigBasket, Uber, Ola, Rapido, Amazon,
+  Flipkart, Myntra, Apollo, 1mg, Netflix, BookMyShow, Jio, Airtel, BESCOM, Urban Company...), plus Indian
+  dishes, street food and mithai (pav bhaji, dhokla, kaju katli...), snack and chocolate brands (Toblerone,
+  Ferrero, Parle-G, Amul...) and Hindi/Gujarati names for produce and staples (bhindi, ringan, tameta,
+  kothmir, keri, toor dal...). Auto-picked
   categories show a ✨ badge; tap the badge to change it in one tap.
 - **Explorer & Reports**: date picker with Day / Week (Mon–Sun) / Month tabs and prev/next arrows,
   KPI cards (total, Husband, Wife), a category doughnut chart, a daily stacked bar chart by person,
@@ -38,7 +43,8 @@ your two email addresses, so there's no login code to maintain.
 ├── schema.sql             # D1 schema (applied automatically by the Worker on first use)
 ├── src/
 │   ├── index.js           # Worker: REST API, CORS, schema bootstrap, static asset fallthrough
-│   └── parser.js          # NLP amount/description/date parsing + keyword categorization
+│   ├── parser.js          # NLP amount/description/date parsing + keyword categorization
+│   └── keywords-india.js  # Hindi/Gujarati produce, Indian dishes, sweets and brands
 ├── public/                # The PWA, served as static assets
 │   ├── index.html         # Single-page app (Tailwind CSS + Chart.js via CDN)
 │   ├── voice-commands.js  # Spoken commands: "full stop", "done" / "end note"

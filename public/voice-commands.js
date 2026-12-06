@@ -1,10 +1,14 @@
 // Spoken commands for voice dictation.
 //   "full stop" / "fullstop"            -> "."
+//   "comma"                             -> ","
+//   "hyphen"                            -> "-"  (joins the words either side: "coca hyphen cola" -> "coca-cola")
 //   "done" / "end note" said at the end -> finish dictation
 // Pure functions so they can be unit-tested in Node and used by the page.
 
 const END_COMMAND = /(?:^|\s)(?:done|end[\s-]*note)[\s.,!?]*$/i;
 const FULL_STOP = /\s*(?<![\p{L}\p{N}])full[\s-]*stop(?![\p{L}\p{N}])[\s.]*/giu;
+const COMMA = /\s*(?<![\p{L}\p{N}])comma(?![\p{L}\p{N}])[\s,]*/giu;
+const HYPHEN = /\s*(?<![\p{L}\p{N}])hyphen(?![\p{L}\p{N}])\s*/giu;
 
 /**
  * Apply spoken punctuation and detect the end command.
@@ -20,9 +24,13 @@ export function applyVoiceCommands(raw) {
   }
   text = text
     .replace(FULL_STOP, '. ')
+    .replace(COMMA, ', ')
+    .replace(HYPHEN, '-')
     .replace(/\s+([.,!?])/g, '$1')
     .replace(/\.{2,}/g, '.')
-    .replace(/^[.\s]+/, '')
+    .replace(/,{2,}/g, ',')
+    .replace(/,\./g, '.')
+    .replace(/^[.,\s-]+/, '')
     .replace(/\s+/g, ' ')
     .trim();
   // Capitalize the first letter of each sentence after a spoken full stop.

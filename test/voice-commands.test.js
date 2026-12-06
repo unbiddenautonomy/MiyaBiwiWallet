@@ -17,6 +17,11 @@ const cases = [
   ['done', '', true],
   ['full stop', '', false],
   ['', '', false],
+  ['milk comma bread comma eggs 240 done', 'milk, bread, eggs 240', true],
+  ['coca hyphen cola 40', 'coca-cola 40', false],
+  ['Swiggy dinner 480 comma', 'Swiggy dinner 480,', false],
+  ['parle hyphen g biscuits 10 comma tea 20 full stop end note', 'parle-g biscuits 10, tea 20.', true],
+  ['comma', '', false],
 ];
 
 for (const [input, text, ended] of cases) {
