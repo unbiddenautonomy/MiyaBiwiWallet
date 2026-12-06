@@ -13,7 +13,9 @@ your two email addresses, so there's no login code to maintain.
 - **Husband / Wife switcher** in the top bar, remembered per phone. A "Spent by" toggle in the form lets
   either person log for the other without changing their phone's default.
 - **Voice input** with the browser's Web Speech API (Chrome on Android, Safari on iOS), plus a text box
-  and a date picker that defaults to today. Optional "Auto-add after voice" for hands-free logging.
+  and a date picker that defaults to today. The mic keeps listening through pauses: say **"full stop"**
+  to add a full stop, and **"done"** or **"end note"** to finish (or tap the mic, or stay silent).
+  Optional "Auto-add after voice" saves the expense as soon as you finish.
 - **Smart parsing** in the Worker: amounts like `480`, `₹1,200`, `rs.350`, `2.5k`, `1.5 lakh`,
   `four hundred eighty`, `one fifty`; ignores quantities and times (`2 kg onions 80` → ₹80); understands
   *today / yesterday / day before yesterday*. A live preview shows what was understood before you save,
@@ -39,13 +41,15 @@ your two email addresses, so there's no login code to maintain.
 │   └── parser.js          # NLP amount/description/date parsing + keyword categorization
 ├── public/                # The PWA, served as static assets
 │   ├── index.html         # Single-page app (Tailwind CSS + Chart.js via CDN)
+│   ├── voice-commands.js  # Spoken commands: "full stop", "done" / "end note"
 │   ├── manifest.json
 │   ├── sw.js              # Service worker (offline shell)
 │   ├── _headers           # Security and caching headers
 │   └── icons/
 ├── test/
 │   ├── parser.test.js     # Parser and categorizer unit tests
-│   └── api.test.js        # API tests against a real local D1 via Miniflare
+│   ├── api.test.js        # API tests against a real local D1 via Miniflare
+│   └── voice-commands.test.js
 └── .github/workflows/ci.yml   # Manual-only test workflow (ubuntu-latest)
 ```
 

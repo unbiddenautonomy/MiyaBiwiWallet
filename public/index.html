@@ -215,7 +215,7 @@
       </div>
     </section>
 
-    <p class="text-center text-xs text-slate-400 pb-6">Tap a category badge to change it. Tap an expense to edit or delete it.</p>
+    <p class="text-center text-xs text-slate-400 pb-6">Voice: say "full stop" for a full stop and "done" or "end note" to finish. Tap a category badge to change it, or an expense to edit or delete it.</p>
   </main>
 
   <!-- Edit sheet -->
@@ -296,9 +296,10 @@
     class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] rounded-full bg-slate-900 text-white text-sm px-4 py-2.5 shadow-lg"
     style="bottom: calc(1.25rem + env(safe-area-inset-bottom))"></div>
 
-  <script>
+  <script type="module">
+  import { applyVoiceCommands, joinChunks } from '/voice-commands.js';
+
   (() => {
-    'use strict';
 
     // ------------------------------------------------------------------
     // Constants
@@ -639,9 +640,18 @@
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const micBtn = $('#mic-btn');
     const micStatus = $('#mic-status');
+    const MAX_LISTEN_MS = 90000; // safety cap so the mic never stays on indefinitely
+    const LISTENING_HINT = 'Listening… say "full stop" for a full stop, and "done" or "end note" when finished.';
     let recognition = null;
     let listening = false;
-    let finalTranscript = '';
+    // Dictation keeps going across pauses: each recognition session adds a chunk, and a new
+    // session starts automatically until the user says "done"/"end note", taps the mic,
+    // or stays silent.
+    let dictated = '';
+    let sessionFinal = '';
+    let stopRequested = false;
+    let lastError = null;
+    let listenStartedAt = 0;
 
     function setListening(on) {
       listening = on;
@@ -650,6 +660,30 @@
       micBtn.classList.toggle('bg-rose-700', on);
       micBtn.setAttribute('aria-pressed', String(on));
       micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Speak your expense');
+    }
+
+    function finishDictation() {
+      setListening(false);
+      const { text } = applyVoiceCommands(dictated);
+      if (text) {
+        quickText.value = text;
+        micStatus.textContent = `Heard: “${text}”`;
+        if (autoAdd.checked) submitExpense();
+        else updatePreview();
+      } else if (micStatus.textContent === LISTENING_HINT) {
+        micStatus.textContent = '';
+      }
+    }
+
+    function startSession() {
+      sessionFinal = '';
+      lastError = null;
+      try {
+        recognition.start();
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     if (!SpeechRecognition) {
@@ -663,53 +697,60 @@
       recognition.continuous = false;
       recognition.maxAlternatives = 1;
 
-      recognition.addEventListener('start', () => {
-        finalTranscript = '';
-        setListening(true);
-        micStatus.textContent = 'Listening… say something like "Swiggy dinner 480"';
-      });
       recognition.addEventListener('result', (event) => {
+        let finals = '';
         let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        for (let i = 0; i < event.results.length; i += 1) {
           const r = event.results[i];
-          if (r.isFinal) finalTranscript += r[0].transcript;
-          else interim += r[0].transcript;
+          if (r.isFinal) finals = joinChunks(finals, r[0].transcript);
+          else interim = joinChunks(interim, r[0].transcript);
         }
-        quickText.value = (finalTranscript + interim).trim();
+        sessionFinal = finals;
+        const shown = applyVoiceCommands(joinChunks(dictated, sessionFinal, interim));
+        quickText.value = shown.text;
+        // Only act on the end command once the recognizer is sure of the words.
+        if (!interim && applyVoiceCommands(joinChunks(dictated, sessionFinal)).ended) {
+          stopRequested = true;
+          recognition.stop();
+        }
       });
       recognition.addEventListener('error', (event) => {
+        lastError = event.error;
         const messages = {
           'not-allowed': 'Microphone permission was denied. Allow it in your browser settings.',
           'service-not-allowed': 'Voice input is blocked on this device.',
-          'no-speech': 'Didn\'t hear anything. Tap the mic and try again.',
+          'no-speech': dictated ? '' : 'Didn\'t hear anything. Tap the mic and try again.',
           'audio-capture': 'No microphone found.',
           network: 'Voice input needs an internet connection.',
           aborted: '',
         };
-        micStatus.textContent = messages[event.error] ?? `Voice input error: ${event.error}`;
+        const message = messages[event.error] ?? `Voice input error: ${event.error}`;
+        if (message) micStatus.textContent = message;
       });
       recognition.addEventListener('end', () => {
-        setListening(false);
-        const heard = finalTranscript.trim() || quickText.value.trim();
-        if (heard) {
-          quickText.value = heard;
-          micStatus.textContent = `Heard: “${heard}”`;
-          if (autoAdd.checked) {
-            submitExpense();
-          } else {
-            updatePreview();
-          }
-        } else if (micStatus.textContent.startsWith('Listening')) {
-          micStatus.textContent = '';
-        }
+        dictated = joinChunks(dictated, sessionFinal);
+        sessionFinal = '';
+        const commanded = applyVoiceCommands(dictated).ended;
+        const timedOut = Date.now() - listenStartedAt > MAX_LISTEN_MS;
+        // Keep listening after a pause unless told to stop, silent, failed or over the cap.
+        if (!stopRequested && !commanded && !lastError && !timedOut && startSession()) return;
+        finishDictation();
       });
 
       micBtn.addEventListener('click', () => {
-        if (listening) { recognition.stop(); return; }
-        try {
-          recognition.start();
-        } catch {
-          // start() throws if a session is already starting; stop and let the user retry.
+        if (listening) {
+          stopRequested = true;
+          recognition.stop();
+          return;
+        }
+        dictated = '';
+        stopRequested = false;
+        listenStartedAt = Date.now();
+        if (startSession()) {
+          setListening(true);
+          micStatus.textContent = LISTENING_HINT;
+        } else {
+          // start() throws if a previous session is still closing; reset so the next tap works.
           recognition.abort();
         }
       });
