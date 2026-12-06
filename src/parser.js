@@ -1,6 +1,8 @@
 // Natural-language expense parsing and keyword-based auto-categorization.
 // Pure functions with no Worker-specific APIs, so they run in Workers and in Node tests alike.
 
+import { INDIAN_KEYWORDS } from './keywords-india.js';
+
 export const CATEGORIES = [
   'Groceries',
   'Dining Out',
@@ -191,8 +193,19 @@ function escapeRegExp(s) {
 // Pre-compile one regex per keyword. Word boundaries are defined as "not a letter or digit" so
 // that keywords containing punctuation ("h&m", "cult.fit", "domino's") still match cleanly,
 // and an optional plural "s"/"es" is allowed.
+// Merge the general list with the Indian (Hindi/Gujarati/dishes/brands) vocabulary.
+const ALL_KEYWORDS = {};
+for (const source of [CATEGORY_KEYWORDS, INDIAN_KEYWORDS]) {
+  for (const [category, groups] of Object.entries(source)) {
+    ALL_KEYWORDS[category] ??= {};
+    for (const [strength, words] of Object.entries(groups)) {
+      ALL_KEYWORDS[category][strength] = [...new Set([...(ALL_KEYWORDS[category][strength] || []), ...words])];
+    }
+  }
+}
+
 const COMPILED_KEYWORDS = [];
-for (const [category, groups] of Object.entries(CATEGORY_KEYWORDS)) {
+for (const [category, groups] of Object.entries(ALL_KEYWORDS)) {
   for (const [strength, words] of Object.entries(groups)) {
     for (const word of words) {
       const normalized = word.toLowerCase();

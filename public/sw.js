@@ -1,7 +1,7 @@
 // MiyaBiwi Wallet service worker: makes the app installable and lets the shell open offline.
 // API calls always go to the network so data is never stale.
-const VERSION = 'mbw-v1';
-const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
+const VERSION = 'mbw-v3';
+const SHELL = ['/', '/voice-commands.js', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 const CDN_HOSTS = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', (event) => {

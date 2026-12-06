@@ -89,7 +89,9 @@ test('wordsToDigits handles Indian and colloquial forms', () => {
 
 test('categorize uses word boundaries', () => {
   assert.equal(categorize('Ola cab').category, 'Transport & Fuel');
-  assert.equal(categorize('Coca cola').category, 'Other'); // "ola" inside "cola" must not match
+  assert.equal(categorize('Coca cola').category, 'Groceries'); // a drink, not an Ola ride
+  assert.ok(!categorize('Coca cola').matched.includes('ola'), '"ola" inside "cola" must not match');
+  assert.equal(categorize('Pepsicola stand').category, 'Other');
   assert.equal(categorize('Parking at mall').category, 'Transport & Fuel');
 });
 
@@ -112,3 +114,41 @@ test('digits followed by a scale word', () => {
   assert.equal(parseExpenseText('2 thousand for rent').amount, 2000);
   assert.equal(parseExpenseText('1.5 lakh security deposit').amount, 150000);
 });
+
+const indianCases = [
+  ['Toblerone 250', 'Groceries'],
+  ['Ferrero rocher 600', 'Groceries'],
+  ['Pav bhaji 180', 'Dining Out'],
+  ['pao bhaji 160', 'Dining Out'],
+  ['Vada pav 30', 'Dining Out'],
+  ['Bhindi 40', 'Groceries'],
+  ['Ringan 30', 'Groceries'],
+  ['Tameta dungri 80', 'Groceries'],
+  ['Kothmir marcha 20', 'Groceries'],
+  ['Kela 60', 'Groceries'],
+  ['Keri 300', 'Groceries'],
+  ['Toor dal 160', 'Groceries'],
+  ['Wagh bakri tea 280', 'Groceries'],
+  ['Amul butter 56', 'Groceries'],
+  ['Khakhra 120', 'Groceries'],
+  ['Dhokla 100', 'Dining Out'],
+  ['Fafda jalebi 200', 'Dining Out'],
+  ['Aloo paratha 120', 'Dining Out'],
+  ['Sev tameta 140', 'Dining Out'],
+  ['Kaju katli 450', 'Dining Out'],
+  ['Gajar halwa 250', 'Dining Out'],
+  ['Swiggy pav bhaji 220', 'Dining Out'],
+  ['Silk saree 4000', 'Shopping'],
+  ['Pizza slice 150', 'Dining Out'],
+  ['Dawai 300', 'Health & Medical'],
+  ['Dhobi 150', 'Home & Rent'],
+  ['Ghar bhada 15000', 'Home & Rent'],
+  ['Riksha 40', 'Transport & Fuel'],
+  ['Garba pass 500', 'Entertainment'],
+];
+
+for (const [input, category] of indianCases) {
+  test(`categorizes Indian item "${input}"`, () => {
+    assert.equal(parseExpenseText(input).category, category);
+  });
+}
