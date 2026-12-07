@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>MiyaBiwi Wallet</title>
   <meta name="description" content="Shared daily expense tracker for the two of us.">
-  <meta name="theme-color" content="#1e293b">
-  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#3a0a17">
+  <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,13 +14,38 @@
   <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preload" href="/vendor/cinzel-latin-wght-5.3.1.woff2" as="font" type="font/woff2" crossorigin>
 
   <script src="/vendor/tailwind-browser-4.3.5.js"></script>
   <script defer src="/vendor/chart-4.6.2.umd.min.js"></script>
 
   <style type="text/tailwindcss">
+    /* Royal court meets casino: green baize, burgundy velvet, gilt trim, ivory type, sharp corners. */
     @theme {
       --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Cinzel", "Trajan Pro", Georgia, serif;
+      --color-felt-950: #061711;
+      --color-felt-900: #0b2a20;
+      --color-felt-800: #0c2119;
+      --color-felt-700: #12382b;
+      --color-velvet-950: #24050e;
+      --color-velvet-900: #3a0a17;
+      --color-velvet-800: #520f22;
+      --color-gold-200: #f6e6a6;
+      --color-gold-300: #eed58a;
+      --color-gold-400: #e3c46f;
+      --color-gold-500: #c9a64a;
+      --color-gold-600: #a8862f;
+      --color-gold-700: #7d6322;
+      --color-ivory-50: #fbf6e8;
+      --color-ivory-100: #f3ead3;
+      --color-ivory-200: #e3d8bb;
+      --color-ivory-300: #cfc3a3;
+      --color-ivory-400: #b8ad90;
+      --color-ivory-500: #948a70;
+      --color-crimson-300: #f4a3b0;
+      --color-crimson-600: #b3122e;
+      --color-crimson-700: #8e0e24;
     }
     @layer base {
       html { height: 100%; -webkit-tap-highlight-color: transparent; }
@@ -28,16 +53,98 @@
     }
   </style>
   <style>
+    @font-face {
+      font-family: "Cinzel";
+      font-style: normal;
+      font-display: swap;
+      font-weight: 400 900;
+      src: url("/vendor/cinzel-latin-wght-5.3.1.woff2") format("woff2-variations"),
+           url("/vendor/cinzel-latin-wght-5.3.1.woff2") format("woff2");
+    }
     /* A person's colour marks that person and nothing else. Categories carry an emoji and a label. */
     :root {
+      color-scheme: dark;
       --husband: #257de0;
       --wife: #f47230;
       --composer-h: 81px;
+      --panel: #0c2119;
+      --line: rgba(201, 166, 74, 0.32);
+      --gold: #c9a64a;
+      --gold-bright: #e3c46f;
+      --ivory: #f3ead3;
+      --gilt: linear-gradient(180deg, #f6e6a6 0%, #e0bf5f 45%, #b08a35 100%);
     }
+    /* Green baize with a faint cross-weave. */
+    body {
+      background-color: #0b2a20;
+      background-image:
+        radial-gradient(130% 60% at 50% 0%, rgba(46, 120, 88, 0.35), transparent 65%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 5px),
+        repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.14) 0 1px, transparent 1px 5px);
+    }
+    .velvet { background: linear-gradient(180deg, #5a1126 0%, #3a0a17 60%, #2a0610 100%); }
+    .gilt-text { background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .gilt-rule { height: 1px; background: linear-gradient(90deg, transparent, var(--gold) 15%, var(--gold-bright) 50%, var(--gold) 85%, transparent); }
+
+    /* Panels: square-cut, hairline gilt edge */
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+    .plaque {
+      position: relative;
+      background: radial-gradient(120% 90% at 85% 0%, rgba(255, 255, 255, 0.07), transparent 55%),
+        linear-gradient(160deg, #5a1126 0%, #3a0a17 55%, #24050e 100%);
+      border: 1px solid var(--gold);
+      border-radius: 3px;
+      box-shadow: inset 0 0 0 3px #2a0610, inset 0 0 0 4px rgba(227, 196, 111, 0.45), 0 8px 20px rgba(0, 0, 0, 0.45);
+    }
+    .plaque::before, .plaque::after {
+      content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none;
+      border-color: var(--gold-bright); border-style: solid;
+    }
+    .plaque::before { top: 7px; left: 7px; border-width: 1.5px 0 0 1.5px; }
+    .plaque::after { bottom: 7px; right: 7px; border-width: 0 1.5px 1.5px 0; }
+
+    /* Controls */
+    .btn { background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(201, 166, 74, 0.55); border-radius: 3px; color: var(--ivory); }
+    .btn:active { background: rgba(201, 166, 74, 0.16); }
+    .btn-gold {
+      background: var(--gilt); color: #1c1405; border: 1px solid #f3e2a3; border-radius: 3px; font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .btn-gold:active { filter: brightness(0.92); }
+    .btn-danger { background: rgba(120, 10, 30, 0.3); border: 1px solid rgba(226, 75, 98, 0.65); border-radius: 3px; color: #f4a3b0; }
+    .seg { display: grid; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(201, 166, 74, 0.6); border-radius: 3px; overflow: hidden; }
+    .seg > * + * { border-left: 1px solid rgba(201, 166, 74, 0.3); }
+    .is-on { background: var(--gilt) !important; color: #1c1405 !important; font-weight: 700; }
+    .tile { background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(201, 166, 74, 0.28); border-radius: 2px; color: var(--ivory); }
+    .tile[aria-pressed="true"], .tile-on { border: 2px solid var(--gold-bright); background: rgba(201, 166, 74, 0.14); }
+    .field { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(201, 166, 74, 0.5); border-radius: 3px; color: var(--ivory); }
+    .field::placeholder { color: #8f876f; }
+    .field:focus, .field:focus-within { outline: none; box-shadow: 0 0 0 2px var(--gold-bright); }
+    select.field option { background: #0c2119; color: var(--ivory); }
+    .sheet-panel { background: #0d231b; border-top: 2px solid var(--gold); border-radius: 4px 4px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5); }
+    @media (min-width: 640px) { .sheet-panel { border: 1px solid var(--gold); border-radius: 4px; } }
+
+    /* The mic and Add buttons are casino chips: six edge spots and a dashed inlay. */
+    .casino-chip {
+      position: relative; border-radius: 9999px; color: #fbf6e8;
+      background:
+        radial-gradient(circle at center, var(--chip) 0 57%, transparent 58%),
+        repeating-conic-gradient(from 10deg, var(--chip-edge) 0deg 20deg, var(--chip) 20deg 60deg);
+      box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.3), 0 3px 8px rgba(0, 0, 0, 0.55);
+    }
+    .casino-chip::after {
+      content: ""; position: absolute; inset: 8px; border-radius: 9999px; pointer-events: none;
+      border: 1.5px dashed rgba(251, 246, 232, 0.5);
+    }
+    .chip-red { --chip: #b3122e; --chip-edge: #f3ead3; }
+    .chip-black { --chip: #17120a; --chip-edge: #d9b552; color: #f3e2a3; }
+    .chip-slate { --chip: #34443d; --chip-edge: #b8ad90; }
+    .person-disc { box-shadow: 0 0 0 1.5px rgba(243, 226, 163, 0.75); }
+
     .mic-listening { animation: mic-pulse 1.2s ease-in-out infinite; }
     @keyframes mic-pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45); }
-      50% { box-shadow: 0 0 0 14px rgba(225, 29, 72, 0); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(227, 196, 111, 0.55); }
+      50% { box-shadow: 0 0 0 14px rgba(227, 196, 111, 0); }
     }
     .sheet-enter { animation: sheet-up 0.18s ease-out; }
     @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -47,17 +154,25 @@
     [hidden] { display: none !important; }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased">
+<body class="text-ivory-100 font-sans antialiased">
 
-  <header id="app-header" class="shrink-0 bg-slate-800 text-white" style="padding-top: env(safe-area-inset-top)">
-    <div class="max-w-xl mx-auto h-12 flex items-center justify-between gap-2 pl-4 pr-1">
-      <h1 class="text-base font-bold truncate">MiyaBiwi Wallet</h1>
+  <header id="app-header" class="velvet shrink-0 text-ivory-100 border-b border-gold-500 shadow-lg shadow-black/40" style="padding-top: env(safe-area-inset-top)">
+    <div class="max-w-xl mx-auto h-12 flex items-center justify-between gap-2 pl-3 pr-1">
+      <h1 class="min-w-0 flex items-center gap-2 font-display font-bold text-lg tracking-wide truncate">
+        <svg viewBox="0 0 24 24" class="size-6 shrink-0" aria-hidden="true">
+          <defs><linearGradient id="gilt-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e6a6"/><stop offset=".5" stop-color="#e0bf5f"/><stop offset="1" stop-color="#b08a35"/></linearGradient></defs>
+          <path fill="url(#gilt-fill)" d="M3 8.5 7.5 12 12 4.5 16.5 12 21 8.5 19.2 17H4.8L3 8.5Z"/>
+          <rect x="4.8" y="18.3" width="14.4" height="2.2" rx=".4" fill="url(#gilt-fill)"/>
+          <circle cx="12" cy="4" r="1.3" fill="#f6e6a6"/><circle cx="3" cy="8" r="1.1" fill="#f6e6a6"/><circle cx="21" cy="8" r="1.1" fill="#f6e6a6"/>
+        </svg>
+        <span class="gilt-text truncate">MiyaBiwi Wallet</span>
+      </h1>
       <div class="flex items-center gap-1">
-        <button id="sync-chip" type="button" hidden class="h-11 px-3 rounded-full text-xs font-semibold text-amber-300"></button>
+        <button id="sync-chip" type="button" hidden class="h-11 px-3 rounded-sm text-xs font-semibold text-gold-300"></button>
         <button id="profile-chip" type="button" aria-haspopup="dialog"
-          class="h-11 pl-2 pr-3 rounded-full flex items-center gap-2 text-sm font-semibold active:bg-slate-700">
-          <span id="profile-disc" class="size-7 rounded-full flex items-center justify-center text-base font-bold bg-slate-600">?</span>
-          <span id="profile-name">Choose</span> <span aria-hidden="true">▾</span>
+          class="h-11 pl-2 pr-3 rounded-sm flex items-center gap-2 text-sm font-semibold text-ivory-100 active:bg-black/30">
+          <span id="profile-disc" class="person-disc size-7 rounded-full flex items-center justify-center text-base font-bold bg-felt-700">?</span>
+          <span id="profile-name">Choose</span> <span aria-hidden="true" class="text-gold-400">▾</span>
         </button>
       </div>
     </div>
@@ -66,99 +181,97 @@
   <main id="scroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
     <div class="max-w-xl mx-auto px-3 py-3 space-y-3">
 
-      <div id="banner" hidden class="rounded-xl bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 text-sm flex items-center justify-between gap-3">
+      <div id="banner" hidden class="velvet rounded-sm border border-gold-500 text-ivory-100 px-4 py-3 text-sm flex items-center justify-between gap-3">
         <span id="banner-text"></span>
-        <button id="banner-action" type="button" hidden class="shrink-0 h-11 px-2 font-semibold underline">Reload</button>
+        <button id="banner-action" type="button" hidden class="shrink-0 h-11 px-2 font-semibold underline text-gold-300">Reload</button>
       </div>
 
       <section id="period-bar" class="space-y-2" aria-label="Period">
-        <div role="tablist" aria-label="Timeframe"
-          class="grid grid-cols-3 rounded-xl border border-slate-300 bg-white overflow-hidden text-sm font-semibold">
+        <div role="tablist" aria-label="Timeframe" class="seg grid-cols-3 font-display text-sm font-semibold tracking-wider">
           <button type="button" role="tab" data-view="day" class="view-tab h-11">Day</button>
           <button type="button" role="tab" data-view="week" class="view-tab h-11">Week</button>
           <button type="button" role="tab" data-view="month" class="view-tab h-11">Month</button>
         </div>
         <div class="flex items-center gap-2">
           <button id="prev-btn" type="button" aria-label="Previous period"
-            class="size-11 shrink-0 rounded-xl border border-slate-300 bg-white text-lg">‹</button>
-          <div id="period-btn" class="relative flex-1 min-w-0 h-11 rounded-xl border border-slate-300 bg-white px-2
-            flex items-center justify-center text-sm font-semibold tabular focus-within:ring-2 focus-within:ring-slate-800">
+            class="btn size-11 shrink-0 text-xl text-gold-300">‹</button>
+          <div id="period-btn" class="btn relative flex-1 min-w-0 h-11 px-2
+            flex items-center justify-center text-sm font-semibold tabular focus-within:ring-2 focus-within:ring-gold-400">
             <span id="period-label" class="block truncate"></span>
             <input id="explore-date" type="date" aria-label="Jump to a date" class="absolute inset-0 w-full h-full opacity-0">
           </div>
           <button id="next-btn" type="button" aria-label="Next period"
-            class="size-11 shrink-0 rounded-xl border border-slate-300 bg-white text-lg">›</button>
+            class="btn size-11 shrink-0 text-xl text-gold-300">›</button>
           <button id="today-btn" type="button"
-            class="h-11 shrink-0 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold">Today</button>
+            class="btn h-11 shrink-0 px-3 text-sm font-semibold text-gold-300">Today</button>
         </div>
       </section>
 
       <div id="load-strip" hidden>
-        <div id="load-progress" hidden class="h-1 rounded-full bg-slate-200 overflow-hidden" role="progressbar" aria-label="Refreshing">
-          <div class="load-bar h-1 w-2/5 bg-slate-500 rounded-full"></div>
+        <div id="load-progress" hidden class="h-1 rounded-xs bg-black/40 overflow-hidden" role="progressbar" aria-label="Refreshing">
+          <div class="load-bar h-1 w-2/5 bg-gold-400 rounded-xs"></div>
         </div>
-        <div id="refresh-failed" hidden class="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 pl-3 text-sm text-amber-900">
+        <div id="refresh-failed" hidden class="velvet flex items-center justify-between gap-2 rounded-sm border border-gold-500/70 pl-3 text-sm text-ivory-100">
           <span id="refresh-failed-text"></span>
-          <button type="button" data-retry class="h-11 px-3 font-semibold underline">Retry</button>
+          <button type="button" data-retry class="h-11 px-3 font-semibold underline text-gold-300">Retry</button>
         </div>
       </div>
 
       <div id="screen-state" hidden>
         <div id="skeleton" hidden class="space-y-3" aria-busy="true" aria-label="Loading">
-          <div class="h-32 rounded-2xl bg-slate-200 animate-pulse"></div>
-          <div class="grid grid-cols-2 gap-2"><div class="h-16 rounded-xl bg-slate-200 animate-pulse"></div><div class="h-16 rounded-xl bg-slate-200 animate-pulse"></div></div>
-          <div class="h-14 rounded-xl bg-slate-200 animate-pulse"></div>
-          <div class="h-14 rounded-xl bg-slate-200 animate-pulse"></div>
+          <div class="h-32 rounded-sm bg-white/5 border border-gold-500/20 animate-pulse"></div>
+          <div class="grid grid-cols-2 gap-2"><div class="h-16 rounded-sm bg-white/5 animate-pulse"></div><div class="h-16 rounded-sm bg-white/5 animate-pulse"></div></div>
+          <div class="h-14 rounded-sm bg-white/5 animate-pulse"></div>
+          <div class="h-14 rounded-sm bg-white/5 animate-pulse"></div>
         </div>
-        <div id="load-error" hidden class="rounded-2xl bg-white border border-slate-200 p-5 text-center space-y-3">
-          <p class="font-semibold text-slate-800">Couldn't load this period</p>
-          <p id="load-error-text" class="text-sm text-slate-500"></p>
-          <button type="button" data-retry class="h-11 px-5 rounded-xl bg-slate-800 text-white font-semibold">Retry</button>
+        <div id="load-error" hidden class="panel p-5 text-center space-y-3">
+          <p class="font-display font-semibold text-gold-300">Couldn't load this period</p>
+          <p id="load-error-text" class="text-sm text-ivory-400"></p>
+          <button type="button" data-retry class="btn-gold h-11 px-5">Retry</button>
         </div>
       </div>
 
       <section id="kpis" hidden class="space-y-2" aria-label="Summary">
-        <div id="kpi-card" class="rounded-2xl bg-slate-800 text-white p-4">
+        <div id="kpi-card" class="plaque text-ivory-50 px-5 py-4">
           <div class="flex items-baseline justify-between gap-3">
-            <p id="kpi-title" class="text-xs uppercase tracking-wide text-slate-300">Total spend</p>
-            <p id="kpi-count" class="text-xs text-slate-300 tabular"></p>
+            <p id="kpi-title" class="font-display text-xs font-semibold tracking-[0.18em] uppercase text-gold-300">Total spend</p>
+            <p id="kpi-count" class="text-xs text-ivory-300 tabular"></p>
           </div>
-          <p id="kpi-total" class="mt-1 text-3xl font-bold tabular"></p>
+          <p id="kpi-total" class="mt-1 text-3xl font-bold tabular text-ivory-50 drop-shadow-[0_1px_0_rgba(0,0,0,0.6)]"></p>
           <p id="kpi-delta" class="mt-1 text-sm tabular"></p>
-          <p id="kpi-rate" class="mt-1 text-xs text-slate-300 tabular"><span id="kpi-burn"></span><span id="kpi-dot"> · </span><span id="kpi-pace"></span></p>
+          <p id="kpi-rate" class="mt-1 text-xs text-ivory-300 tabular"><span id="kpi-burn"></span><span id="kpi-dot"> · </span><span id="kpi-pace"></span></p>
         </div>
-        <div id="split-bar" role="img" class="flex h-2 rounded-full overflow-hidden bg-slate-200">
+        <div id="split-bar" role="img" class="flex h-2 rounded-xs overflow-hidden bg-black/40 border border-gold-500/30">
           <span id="split-husband" style="background: var(--husband)"></span><span id="split-wife" style="background: var(--wife)"></span>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="kpi-husband-card" type="button" aria-pressed="false" data-person="Husband"
-            class="person-card rounded-xl bg-white border border-slate-200 p-3 text-left">
-            <span class="flex items-center gap-1.5 text-xs text-slate-500">
+            class="person-card panel p-3 text-left">
+            <span class="flex items-center gap-1.5 text-xs text-ivory-400">
               <span class="person-dot size-2.5 rounded-full" style="background: var(--husband)"></span>Husband
               <span id="kpi-husband-share" class="ml-auto tabular"></span>
             </span>
-            <span id="kpi-husband" class="block mt-0.5 text-lg font-bold tabular"></span>
+            <span id="kpi-husband" class="block mt-0.5 text-lg font-bold tabular text-ivory-50"></span>
           </button>
           <button id="kpi-wife-card" type="button" aria-pressed="false" data-person="Wife"
-            class="person-card rounded-xl bg-white border border-slate-200 p-3 text-left">
-            <span class="flex items-center gap-1.5 text-xs text-slate-500">
+            class="person-card panel p-3 text-left">
+            <span class="flex items-center gap-1.5 text-xs text-ivory-400">
               <span class="person-dot size-2.5 rounded-full" style="background: var(--wife)"></span>Wife
               <span id="kpi-wife-share" class="ml-auto tabular"></span>
             </span>
-            <span id="kpi-wife" class="block mt-0.5 text-lg font-bold tabular"></span>
+            <span id="kpi-wife" class="block mt-0.5 text-lg font-bold tabular text-ivory-50"></span>
           </button>
         </div>
       </section>
 
-      <section id="charts" hidden class="rounded-2xl bg-white border border-slate-200 p-3 space-y-2" aria-label="Charts">
+      <section id="charts" hidden class="panel p-3 space-y-2" aria-label="Charts">
         <div class="flex items-center gap-2">
-          <div role="tablist" aria-label="Chart"
-            class="grid grid-cols-2 flex-1 rounded-xl border border-slate-300 overflow-hidden text-sm font-semibold">
+          <div role="tablist" aria-label="Chart" class="seg grid-cols-2 flex-1 text-sm font-semibold">
             <button type="button" role="tab" data-chart="category" class="chart-tab h-11">By category</button>
             <button type="button" role="tab" data-chart="trend" class="chart-tab h-11">By day</button>
           </div>
           <button id="everyday-toggle" type="button" aria-pressed="false"
-            class="h-11 shrink-0 px-3 rounded-xl border border-slate-300 text-sm font-semibold">Everyday only</button>
+            class="btn h-11 shrink-0 px-3 text-sm font-semibold">Everyday only</button>
         </div>
         <div id="category-chart-box" class="relative"><canvas id="category-chart" role="img"></canvas></div>
         <div id="trend-chart-box" class="relative h-52" hidden><canvas id="trend-chart" role="img"></canvas></div>
@@ -167,184 +280,185 @@
       <section id="list-section" hidden class="space-y-2" aria-label="Expenses">
         <div id="filter-bar" class="flex items-center gap-2">
           <select id="filter-category" aria-label="Filter by category"
-            class="h-11 flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm"></select>
+            class="field h-11 flex-1 min-w-0 px-3 text-sm"></select>
           <button id="review-chip" type="button" aria-pressed="false" hidden
-            class="h-11 shrink-0 px-3 rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold"></button>
+            class="h-11 shrink-0 px-3 rounded-sm border border-gold-400/70 bg-gold-400/15 text-gold-200 text-sm font-semibold"></button>
           <button id="export-btn" type="button"
-            class="h-11 shrink-0 px-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold">Export</button>
+            class="btn h-11 shrink-0 px-3 text-sm font-semibold">Export</button>
         </div>
-        <div id="filter-chips" hidden class="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-sm text-slate-600">
+        <div id="filter-chips" hidden class="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-sm text-ivory-300">
           <span id="filter-summary" class="tabular"></span>
           <span id="filter-chip-list" class="contents"></span>
-          <button id="filter-clear" type="button" class="h-11 shrink-0 px-3 font-semibold underline">Clear all</button>
+          <button id="filter-clear" type="button" class="h-11 shrink-0 px-3 font-semibold underline text-gold-300">Clear all</button>
         </div>
         <div id="expense-list" class="space-y-3"></div>
       </section>
     </div>
   </main>
 
-  <footer id="composer" class="shrink-0 bg-white border-t border-slate-200" style="padding-bottom: env(safe-area-inset-bottom)">
+  <footer id="composer" class="shrink-0 bg-[#08140f] border-t border-gold-500 shadow-[0_-8px_20px_rgba(0,0,0,0.45)]" style="padding-bottom: env(safe-area-inset-bottom)">
     <div class="relative max-w-xl mx-auto px-3 py-2 space-y-2">
       <div id="draft-tray" hidden class="grid grid-cols-3 gap-2" role="group" aria-label="Category for this expense"></div>
       <div id="amount-choices" hidden role="group" aria-label="Which amount?" class="flex items-center gap-2 overflow-x-auto"></div>
       <div id="preview-pill" hidden role="group" aria-label="This expense will be saved as" class="flex items-center gap-2 overflow-x-auto">
-        <button id="pill-amount" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-800 text-white font-semibold tabular"></button>
+        <button id="pill-amount" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-sm font-bold tabular"></button>
         <input id="draft-amount" hidden type="text" inputmode="decimal" enterkeyhint="done" aria-label="Amount in rupees" placeholder="₹ amount"
-          class="h-11 w-28 shrink-0 rounded-full border-2 border-slate-800 px-3 text-base font-semibold tabular focus:outline-none">
-        <button id="pill-category" type="button" aria-haspopup="true" aria-expanded="false" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
-        <button id="pill-date" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
-        <button id="pill-user" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium flex items-center gap-1.5"></button>
-        <button id="pill-description" type="button" class="pill-chip h-11 min-w-11 shrink-0 max-w-44 truncate px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
+          class="field h-11 w-28 shrink-0 px-3 text-base font-semibold tabular">
+        <button id="pill-category" type="button" aria-haspopup="true" aria-expanded="false" class="pill-chip tile h-11 min-w-11 shrink-0 px-3 text-sm font-medium"></button>
+        <button id="pill-date" type="button" class="pill-chip tile h-11 min-w-11 shrink-0 px-3 text-sm font-medium"></button>
+        <button id="pill-user" type="button" class="pill-chip tile h-11 min-w-11 shrink-0 px-3 text-sm font-medium flex items-center gap-1.5"></button>
+        <button id="pill-description" type="button" class="pill-chip tile h-11 min-w-11 shrink-0 max-w-44 truncate px-3 text-sm font-medium"></button>
         <input id="draft-description" hidden type="text" maxlength="200" enterkeyhint="done" aria-label="Description"
-          class="h-11 w-48 shrink-0 rounded-full border-2 border-slate-800 px-3 text-base focus:outline-none">
+          class="field h-11 w-48 shrink-0 px-3 text-base">
       </div>
       <form id="add-form" class="flex items-center gap-2" autocomplete="off">
         <label for="quick-text" class="sr-only">What did you spend on?</label>
         <input id="quick-text" type="text" inputmode="text" enterkeyhint="done" placeholder="Swiggy dinner 480"
-          class="flex-1 min-w-0 h-12 rounded-xl border border-slate-300 px-3 text-base focus:outline-none focus:ring-2 focus:ring-slate-800">
+          class="field flex-1 min-w-0 h-12 px-3 text-base">
         <button id="mic-btn" type="button" aria-label="Speak your expense" aria-pressed="false"
-          class="shrink-0 size-14 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md"></button>
+          class="casino-chip chip-red shrink-0 size-14 flex items-center justify-center"></button>
         <button id="add-btn" type="submit" aria-label="Add expense"
-          class="shrink-0 size-14 rounded-full bg-slate-800 text-white flex items-center justify-center shadow-md">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="size-7" aria-hidden="true">
+          class="casino-chip chip-black shrink-0 size-14 flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="relative size-7" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-6 6m6-6 6 6"/>
           </svg>
         </button>
       </form>
-      <p id="mic-status" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
+      <p id="mic-status" class="text-xs text-ivory-400 empty:hidden" aria-live="polite"></p>
       <input id="draft-date" type="date" tabindex="-1" aria-hidden="true" class="absolute left-0 bottom-0 size-px opacity-0 pointer-events-none">
     </div>
   </footer>
 
   <!-- Edit sheet -->
   <div id="sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
-    <div data-close="sheet" class="absolute inset-0 bg-slate-900/50"></div>
+    <div data-close="sheet" class="absolute inset-0 bg-black/70"></div>
     <div role="dialog" aria-modal="true" aria-labelledby="sheet-title"
-      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4 max-h-[90dvh] overflow-y-auto"
+      class="sheet-enter sheet-panel relative w-full max-w-xl p-4 space-y-4 max-h-[90dvh] overflow-y-auto"
       style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
-      <p id="sheet-conflict" hidden class="rounded-xl bg-amber-100 border border-amber-300 text-amber-900 px-3 py-2 text-sm font-medium"></p>
+      <p id="sheet-conflict" hidden class="velvet rounded-sm border border-gold-400 text-ivory-50 px-3 py-2 text-sm font-medium"></p>
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h2 id="sheet-title" class="font-semibold text-slate-800 break-words"></h2>
-          <p id="sheet-subtitle" class="text-xs text-slate-500 tabular"></p>
+          <h2 id="sheet-title" class="font-display font-semibold text-gold-300 break-words"></h2>
+          <p id="sheet-subtitle" class="text-xs text-ivory-400 tabular"></p>
         </div>
-        <button type="button" data-close="sheet" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+        <button type="button" data-close="sheet" aria-label="Close" class="btn size-11 shrink-0 text-ivory-300">✕</button>
       </div>
       <form id="sheet-form" class="grid grid-cols-2 gap-3" novalidate>
         <div class="col-span-2">
-          <p class="text-xs font-medium text-slate-500 mb-2">Category</p>
+          <p class="text-xs font-medium text-ivory-400 mb-2">Category</p>
           <div id="sheet-categories" class="grid grid-cols-3 gap-2" role="group" aria-label="Category"></div>
         </div>
         <div>
-          <label for="edit-amount" class="block text-xs font-medium text-slate-500 mb-1">Amount (₹)</label>
+          <label for="edit-amount" class="block text-xs font-medium text-ivory-400 mb-1">Amount (₹)</label>
           <input id="edit-amount" type="text" inputmode="decimal"
-            class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base tabular">
+            class="field w-full h-11 px-3 text-base tabular">
         </div>
         <div>
-          <label for="edit-date" class="block text-xs font-medium text-slate-500 mb-1">Date</label>
-          <div class="relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800">
-            <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span id="edit-date-label" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+          <label for="edit-date" class="block text-xs font-medium text-ivory-400 mb-1">Date</label>
+          <div class="field relative h-11">
+            <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span id="edit-date-label" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-gold-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
             <input id="edit-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
           </div>
         </div>
-        <p id="edit-amount-error" hidden class="col-span-2 -mt-1 text-xs font-medium text-rose-700" role="alert"></p>
+        <p id="edit-amount-error" hidden class="col-span-2 -mt-1 text-xs font-medium text-crimson-300" role="alert"></p>
         <div class="col-span-2">
-          <label for="edit-description" class="block text-xs font-medium text-slate-500 mb-1">Description</label>
+          <label for="edit-description" class="block text-xs font-medium text-ivory-400 mb-1">Description</label>
           <input id="edit-description" type="text" maxlength="200"
-            class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base">
+            class="field w-full h-11 px-3 text-base">
         </div>
         <div class="col-span-2">
-          <span class="block text-xs font-medium text-slate-500 mb-1">Spent by</span>
-          <div role="radiogroup" aria-label="Spent by" class="grid grid-cols-2 bg-slate-100 rounded-xl p-1 h-12 text-sm font-semibold">
-            <button type="button" role="radio" data-edit-user="Husband" class="edit-user rounded-lg">Husband</button>
-            <button type="button" role="radio" data-edit-user="Wife" class="edit-user rounded-lg">Wife</button>
+          <span class="block text-xs font-medium text-ivory-400 mb-1">Spent by</span>
+          <div role="radiogroup" aria-label="Spent by" class="seg grid-cols-2 h-12 text-sm font-semibold">
+            <button type="button" role="radio" data-edit-user="Husband" class="edit-user">Husband</button>
+            <button type="button" role="radio" data-edit-user="Wife" class="edit-user">Wife</button>
           </div>
         </div>
-        <button type="submit" class="col-span-2 h-12 rounded-xl bg-slate-800 text-white font-semibold">Save changes</button>
-        <button id="sheet-delete" type="button" class="col-span-2 h-11 rounded-xl border border-red-200 text-red-700 font-semibold">Delete expense</button>
+        <button type="submit" class="btn-gold col-span-2 h-12 font-display tracking-wider">Save changes</button>
+        <button id="sheet-delete" type="button" class="btn-danger col-span-2 h-11 font-semibold">Delete expense</button>
       </form>
     </div>
   </div>
 
   <!-- Menu: whose phone this is, and auto-add -->
   <div id="menu" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
-    <div data-close="menu" class="absolute inset-0 bg-slate-900/50"></div>
+    <div data-close="menu" class="absolute inset-0 bg-black/70"></div>
     <div role="dialog" aria-modal="true" aria-labelledby="menu-title"
-      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4"
+      class="sheet-enter sheet-panel relative w-full max-w-xl p-4 space-y-4"
       style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
       <div class="flex items-center justify-between gap-3">
-        <h2 id="menu-title" class="font-semibold text-slate-800">This phone belongs to</h2>
-        <button type="button" data-close="menu" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+        <h2 id="menu-title" class="font-display font-semibold text-gold-300">This phone belongs to</h2>
+        <button type="button" data-close="menu" aria-label="Close" class="btn size-11 shrink-0 text-ivory-300">✕</button>
       </div>
       <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="menu-title">
-        <button type="button" role="radio" data-menu-profile="Husband" class="h-12 rounded-xl border-2 font-semibold flex items-center justify-center gap-2"></button>
-        <button type="button" role="radio" data-menu-profile="Wife" class="h-12 rounded-xl border-2 font-semibold flex items-center justify-center gap-2"></button>
+        <button type="button" role="radio" data-menu-profile="Husband" class="tile h-12 font-semibold flex items-center justify-center gap-2"></button>
+        <button type="button" role="radio" data-menu-profile="Wife" class="tile h-12 font-semibold flex items-center justify-center gap-2"></button>
       </div>
       <button id="auto-add-switch" type="button" role="switch" aria-checked="false"
-        class="w-full h-12 rounded-xl border border-slate-200 px-3 flex items-center justify-between gap-3 text-left">
+        class="panel w-full h-12 px-3 flex items-center justify-between gap-3 text-left">
         <span><span class="block text-sm font-semibold">Auto-add after voice</span>
-          <span class="block text-xs text-slate-500">Saves by itself when the amount is clear</span></span>
-        <span id="auto-add-track" class="relative w-11 h-6 shrink-0 rounded-full bg-slate-300"><span id="auto-add-knob" class="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow"></span></span>
+          <span class="block text-xs text-ivory-400">Saves by itself when the amount is clear</span></span>
+        <span id="auto-add-track" class="relative w-11 h-6 shrink-0 rounded-xs border border-gold-500/60 bg-black/40"><span id="auto-add-knob" class="absolute top-0.5 left-0.5 size-[18px] rounded-xs bg-ivory-100 shadow"></span></span>
       </button>
     </div>
   </div>
 
   <!-- Export -->
   <div id="export-sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
-    <div data-close="export-sheet" class="absolute inset-0 bg-slate-900/50"></div>
+    <div data-close="export-sheet" class="absolute inset-0 bg-black/70"></div>
     <div role="dialog" aria-modal="true" aria-labelledby="export-title"
-      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4"
+      class="sheet-enter sheet-panel relative w-full max-w-xl p-4 space-y-4"
       style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
       <div class="flex items-center justify-between gap-3">
-        <h2 id="export-title" class="font-semibold text-slate-800">Export as CSV</h2>
-        <button type="button" data-close="export-sheet" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+        <h2 id="export-title" class="font-display font-semibold text-gold-300">Export as CSV</h2>
+        <button type="button" data-close="export-sheet" aria-label="Close" class="btn size-11 shrink-0 text-ivory-300">✕</button>
       </div>
       <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to export">
-        <button type="button" role="radio" data-export-mode="view" class="h-12 rounded-xl border-2 text-sm font-semibold">This view</button>
-        <button type="button" role="radio" data-export-mode="custom" class="h-12 rounded-xl border-2 text-sm font-semibold">Custom range</button>
+        <button type="button" role="radio" data-export-mode="view" class="tile h-12 text-sm font-semibold">This view</button>
+        <button type="button" role="radio" data-export-mode="custom" class="tile h-12 text-sm font-semibold">Custom range</button>
       </div>
       <div id="export-range" hidden class="grid grid-cols-2 gap-2">
-        <label class="text-xs font-medium text-slate-500">From
-          <input id="export-start" type="date" class="mt-1 w-full h-11 rounded-xl border border-slate-300 px-2 text-base"></label>
-        <label class="text-xs font-medium text-slate-500">To
-          <input id="export-end" type="date" class="mt-1 w-full h-11 rounded-xl border border-slate-300 px-2 text-base"></label>
+        <label class="text-xs font-medium text-ivory-400">From
+          <input id="export-start" type="date" class="field mt-1 w-full h-11 px-2 text-base"></label>
+        <label class="text-xs font-medium text-ivory-400">To
+          <input id="export-end" type="date" class="field mt-1 w-full h-11 px-2 text-base"></label>
       </div>
-      <p id="export-note" class="text-sm text-slate-600 empty:hidden"></p>
-      <button id="export-go" type="button" class="w-full h-12 rounded-xl bg-slate-800 text-white font-semibold"></button>
+      <p id="export-note" class="text-sm text-ivory-300 empty:hidden"></p>
+      <button id="export-go" type="button" class="btn-gold w-full h-12"></button>
     </div>
   </div>
 
   <!-- Confirm dialog (large amounts) -->
   <div id="confirm" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6">
-    <div data-confirm="cancel" class="absolute inset-0 bg-slate-900/50"></div>
+    <div data-confirm="cancel" class="absolute inset-0 bg-black/70"></div>
     <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text"
-      class="sheet-enter relative w-full max-w-sm bg-white rounded-2xl p-5 space-y-4">
-      <h2 id="confirm-title" class="font-semibold text-slate-800 tabular"></h2>
-      <p id="confirm-text" class="text-sm text-slate-600"></p>
+      class="sheet-enter plaque relative w-full max-w-sm p-5 space-y-4">
+      <h2 id="confirm-title" class="font-display font-semibold text-gold-300 tabular"></h2>
+      <p id="confirm-text" class="text-sm text-ivory-200"></p>
       <div class="grid grid-cols-2 gap-3">
-        <button type="button" data-confirm="cancel" class="h-11 rounded-xl border border-slate-300 font-semibold">Cancel</button>
-        <button type="button" data-confirm="ok" class="h-11 rounded-xl bg-slate-800 text-white font-semibold">Save</button>
+        <button type="button" data-confirm="cancel" class="btn h-11 font-semibold">Cancel</button>
+        <button type="button" data-confirm="ok" class="btn-gold h-11">Save</button>
       </div>
     </div>
   </div>
 
   <!-- First-run: who uses this phone -->
-  <div id="welcome" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/70">
-    <div class="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 text-center">
-      <h2 class="text-lg font-bold">Whose phone is this?</h2>
-      <p class="text-sm text-slate-600">New expenses will be logged for this person by default. You can change it any time from the top bar.</p>
+  <div id="welcome" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80">
+    <div class="plaque w-full max-w-sm p-6 space-y-4 text-center">
+      <p class="text-gold-400 tracking-[0.4em] text-sm" aria-hidden="true">♠ ♥ ♦ ♣</p>
+      <h2 class="font-display text-lg font-bold text-gold-300">Whose phone is this?</h2>
+      <p class="text-sm text-ivory-200">New expenses will be logged for this person by default. You can change it any time from the top bar.</p>
       <div class="grid grid-cols-2 gap-3">
-        <button type="button" data-welcome="Husband" class="h-20 rounded-xl border-2 border-slate-200 text-lg font-semibold active:bg-slate-100">👨<br>Husband</button>
-        <button type="button" data-welcome="Wife" class="h-20 rounded-xl border-2 border-slate-200 text-lg font-semibold active:bg-slate-100">👩<br>Wife</button>
+        <button type="button" data-welcome="Husband" class="tile h-20 text-lg font-semibold">👨<br>Husband</button>
+        <button type="button" data-welcome="Wife" class="tile h-20 text-lg font-semibold">👩<br>Wife</button>
       </div>
     </div>
   </div>
 
   <div id="toast" hidden role="status" aria-live="polite"
-    class="fixed left-1/2 -translate-x-1/2 z-[60] w-max max-w-[92vw] rounded-full bg-slate-900 text-white text-sm pl-4 pr-1 shadow-lg flex items-center gap-2"
+    class="fixed left-1/2 -translate-x-1/2 z-[60] w-max max-w-[92vw] rounded-sm bg-black/95 border border-gold-500 text-ivory-100 text-sm pl-4 pr-1 shadow-lg shadow-black/60 flex items-center gap-2"
     style="bottom: calc(var(--composer-h) + 12px)">
     <span id="toast-text" class="py-3 pr-3"></span>
-    <button id="toast-action" type="button" hidden class="h-11 px-3 rounded-full font-semibold text-amber-300"></button>
+    <button id="toast-action" type="button" hidden class="h-11 px-3 rounded-sm font-semibold text-gold-300"></button>
   </div>
 
   <script type="module">
@@ -673,8 +787,7 @@
     $$('.view-tab').forEach((b) => {
       const on = b.dataset.view === ui.view;
       b.setAttribute('aria-selected', String(on));
-      b.classList.toggle('bg-slate-800', on);
-      b.classList.toggle('text-white', on);
+      b.classList.toggle('is-on', on);
     });
     let label;
     if (ui.view === 'day') {
@@ -729,7 +842,7 @@
     const delta = $('#kpi-delta');
     const compare = data.compare;
     let deltaText = '';
-    let deltaClass = 'text-slate-300';
+    let deltaClass = 'text-ivory-300';
     if (data.previous && compare) {
       const base = compare.cut && data.previous.to_date ? data.previous.to_date.summary : data.previous.summary;
       const prev = base.total_paise - (d.leaveOutFixed ? base.fixed_paise : 0);
@@ -792,7 +905,7 @@
       const on = state.ui.filter.user === card.dataset.person;
       card.setAttribute('aria-pressed', String(on));
       card.classList.toggle('ring-2', on);
-      card.classList.toggle('ring-slate-800', on);
+      card.classList.toggle('ring-gold-400', on);
     });
   }
 
@@ -801,9 +914,11 @@
   // ------------------------------------------------------------------
   const chartState = { cats: [], summary: null, days: [], selectedCategoryIndex: null, selectedDayIndex: null };
   const dim = (hex, index, selected) => (selected === null || selected === index ? hex : `${hex}59`);
+  // Chart ink for the dark panel. Person colours come from USER_META; nothing else in a chart is coloured.
+  const INK = { tick: '#b8ad90', label: '#e3d8bb', total: '#f3ead3', grid: 'rgba(201, 166, 74, 0.16)', axis: 'rgba(201, 166, 74, 0.45)', gap: '#0c2119', previous: '#a89d80' };
   const LEGEND = {
     position: 'top', align: 'end', onClick: () => {},
-    labels: { color: '#666666', boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3 },
+    labels: { color: INK.label, boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 1 },
   };
 
   const barTotals = {
@@ -814,7 +929,7 @@
       if (!summary) return;
       ctx.save();
       ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = INK.total;
       ctx.textBaseline = 'middle';
       cats.forEach((c, i) => {
         let x = null;
@@ -844,14 +959,12 @@
     $$('.chart-tab').forEach((b) => {
       const on = b.dataset.chart === ui.chartTab;
       b.setAttribute('aria-selected', String(on));
-      b.classList.toggle('bg-slate-800', on);
-      b.classList.toggle('text-white', on);
+      b.classList.toggle('is-on', on);
     });
     const toggle = $('#everyday-toggle');
     toggle.hidden = !(summarize(d.rows).fixed_paise > 0 || ui.everydayOnly);
     toggle.setAttribute('aria-pressed', String(ui.everydayOnly));
-    toggle.classList.toggle('bg-slate-800', ui.everydayOnly);
-    toggle.classList.toggle('text-white', ui.everydayOnly);
+    toggle.classList.toggle('is-on', ui.everydayOnly);
 
     const categoryBox = $('#category-chart-box');
     const trendBox = $('#trend-chart-box');
@@ -886,7 +999,7 @@
             data: datasets[k],
             backgroundColor: (ctx) => dim(USER_META[u].color, ctx.dataIndex, chartState.selectedCategoryIndex),
             stack: 'spend', borderRadius: 4, barThickness: 18,
-            borderColor: '#ffffff', borderWidth: u === 'Husband' ? { right: 2 } : 0,
+            borderColor: INK.gap, borderWidth: u === 'Husband' ? { right: 2 } : 0,
           })),
         },
         options: {
@@ -895,9 +1008,9 @@
           layout: { padding: { right: 64 } },
           onClick: (_event, elements) => { if (elements.length) toggleFilter('category', chartState.cats[elements[0].index]); },
           scales: {
-            x: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' }, border: { display: false },
-              ticks: { color: '#666666', font: { size: 11 }, maxTicksLimit: 4, callback: (v) => formatMoneyCompact(v * 100) } },
-            y: { stacked: true, grid: { display: false }, border: { color: '#c2c2c2' }, ticks: { color: '#334155', font: { size: 12 } } },
+            x: { stacked: true, beginAtZero: true, grid: { color: INK.grid }, border: { display: false },
+              ticks: { color: INK.tick, font: { size: 11 }, maxTicksLimit: 4, callback: (v) => formatMoneyCompact(v * 100) } },
+            y: { stacked: true, grid: { display: false }, border: { color: INK.axis }, ticks: { color: INK.label, font: { size: 12 } } },
           },
           plugins: {
             legend: LEGEND,
@@ -958,9 +1071,9 @@
               data: series[k],
               backgroundColor: (ctx) => dim(USER_META[u].color, ctx.dataIndex, chartState.selectedDayIndex),
               stack: 'spend', borderRadius: 3, order: 2,
-              borderColor: '#ffffff', borderWidth: u === 'Wife' ? { bottom: 2 } : 0,
+              borderColor: INK.gap, borderWidth: u === 'Wife' ? { bottom: 2 } : 0,
             })),
-            { type: 'line', label: 'Previous', data: previousSeries, borderColor: '#8c8c8c', borderWidth: 1.5,
+            { type: 'line', label: 'Previous', data: previousSeries, borderColor: INK.previous, borderWidth: 1.5,
               borderDash: [4, 4], pointRadius: 0, pointHitRadius: 0, tension: 0, order: 1, spanGaps: false },
           ],
         },
@@ -973,10 +1086,10 @@
             if (chartState.summary.by_day[day]) toggleFilter('date', day);
           },
           scales: {
-            x: { stacked: true, grid: { display: false }, border: { color: '#c2c2c2' },
-              ticks: { color: '#666666', autoSkip: true, maxRotation: 0, font: { size: 11 } } },
-            y: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' }, border: { display: false },
-              ticks: { color: '#666666', font: { size: 11 }, maxTicksLimit: 5, callback: (v) => formatMoneyCompact(v * 100) } },
+            x: { stacked: true, grid: { display: false }, border: { color: INK.axis },
+              ticks: { color: INK.tick, autoSkip: true, maxRotation: 0, font: { size: 11 } } },
+            y: { stacked: true, beginAtZero: true, grid: { color: INK.grid }, border: { display: false },
+              ticks: { color: INK.tick, font: { size: 11 }, maxTicksLimit: 5, callback: (v) => formatMoneyCompact(v * 100) } },
           },
           plugins: {
             legend: LEGEND,
@@ -1008,39 +1121,39 @@
   }
 
   function trayHtml(row) {
-    return `<div class="tray grid grid-cols-3 gap-2 p-3 bg-slate-50 border-t border-slate-100" role="group" aria-label="Category">${
+    return `<div class="tray grid grid-cols-3 gap-2 p-3 bg-black/30 border-t border-gold-500/25" role="group" aria-label="Category">${
       CATEGORIES.map((c) => {
         const on = c === row.category;
         return `<button type="button" data-tray-category="${escapeHtml(c)}" aria-pressed="${on}"
-          class="h-12 rounded-xl ${on ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
+          class="tile h-12 text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
       }).join('')}</div>`;
   }
 
   function rowHtml(row) {
     const tag = outboxTag(row);
-    const second = `${escapeHtml(shortCat(row.category))}${row.is_auto_categorized ? ' · ✨ auto' : ''}${tag ? ` · <span class="text-amber-700">${tag}</span>` : ''}`;
+    const second = `${escapeHtml(shortCat(row.category))}${row.is_auto_categorized ? ' · ✨ auto' : ''}${tag ? ` · <span class="text-gold-300">${tag}</span>` : ''}`;
     const pending = row.outbox && row.outbox.status !== 'rejected';
     const attr = row.id ? `data-expense="${row.id}"` : `data-outbox="${escapeHtml(row.client_id)}"`;
     const rejected = row.outbox && row.outbox.status === 'rejected';
     const trailing = rejected
       ? `<span class="flex items-center gap-1">
-           <button type="button" data-action="outbox-edit" class="h-11 px-2 rounded-lg text-sm font-semibold text-slate-700">Edit</button>
-           <button type="button" data-action="outbox-discard" class="h-11 px-2 rounded-lg text-sm font-semibold text-red-700">Discard</button>
+           <button type="button" data-action="outbox-edit" class="h-11 px-2 rounded-sm text-sm font-semibold text-gold-300">Edit</button>
+           <button type="button" data-action="outbox-discard" class="h-11 px-2 rounded-sm text-sm font-semibold text-crimson-300">Discard</button>
          </span>`
       : `<button type="button" data-action="category" ${pending ? 'disabled' : ''} aria-expanded="${state.ui.trayId === row.id && row.id !== null}"
            aria-label="Category ${escapeHtml(row.category)}${row.is_auto_categorized ? ', set automatically' : ''}. Change"
-           class="size-11 rounded-full flex items-center justify-center text-xl active:bg-slate-100 disabled:opacity-50">
+           class="size-11 rounded-sm flex items-center justify-center text-xl active:bg-gold-400/15 disabled:opacity-50">
            <span class="relative">${catEmoji(row.category)}${row.is_auto_categorized ? '<span class="absolute -top-1.5 -right-2 text-xs">✨</span>' : ''}</span>
          </button>`;
-    return `<li ${attr} class="bg-white">
+    return `<li ${attr}>
       <div class="grid ${rejected ? 'grid-cols-[32px_1fr_auto]' : 'grid-cols-[32px_1fr_44px]'} items-center gap-x-2 pl-3 pr-1 min-h-14">
         ${personDisc(row.user_name)}
         <button type="button" data-action="edit" ${pending || rejected ? 'disabled' : ''} class="min-w-0 h-14 flex items-center gap-3 text-left">
           <span class="min-w-0 flex-1">
-            <span class="block truncate font-medium text-slate-800">${escapeHtml(row.description)}</span>
-            <span class="block truncate text-xs text-slate-500">${second}</span>
+            <span class="block truncate font-medium text-ivory-50">${escapeHtml(row.description)}</span>
+            <span class="block truncate text-xs text-ivory-400">${second}</span>
           </span>
-          <span class="shrink-0 tabular font-semibold row-amount">${formatMoney(row.amount_paise)}</span>
+          <span class="shrink-0 tabular font-semibold text-ivory-50 row-amount">${formatMoney(row.amount_paise)}</span>
         </button>
         ${trailing}
       </div>
@@ -1067,7 +1180,7 @@
     review.textContent = `✨ ${unverified} to review`;
     review.setAttribute('aria-pressed', String(f.unverified));
     review.classList.toggle('ring-2', f.unverified);
-    review.classList.toggle('ring-amber-500', f.unverified);
+    review.classList.toggle('ring-gold-300', f.unverified);
 
     const active = [];
     if (f.category) active.push(['category', shortCat(f.category)]);
@@ -1079,7 +1192,7 @@
       const total = d.listRows.reduce((sum, r) => sum + r.amount_paise, 0);
       $('#filter-summary').textContent = `Showing ${d.listRows.length} of ${d.rows.length} · ${formatMoney(total)}`;
       $('#filter-chip-list').innerHTML = active.map(([key, label]) => `<button type="button" data-clear-filter="${key}"
-        class="filter-chip h-11 shrink-0 px-3 rounded-full bg-slate-200 font-medium">${escapeHtml(label)} ✕</button>`).join('');
+        class="filter-chip tile h-11 shrink-0 px-3 font-medium">${escapeHtml(label)} ✕</button>`).join('');
     }
 
     // Review mode keeps the first listed row's tray open (one tap per row).
@@ -1090,13 +1203,13 @@
 
     const list = $('#expense-list');
     if (d.rows.length === 0) {
-      list.innerHTML = '<p class="rounded-xl bg-white border border-slate-200 p-6 text-center text-sm text-slate-500">Nothing logged for this period.</p>';
+      list.innerHTML = '<div class="panel p-6 text-center space-y-1"><p class="text-gold-500 tracking-[0.4em] text-sm" aria-hidden="true">♠ ♥ ♦ ♣</p><p class="text-sm text-ivory-400">Nothing logged for this period.</p></div>';
       return;
     }
     if (d.listRows.length === 0) {
       list.innerHTML = f.unverified && !f.category && !f.user && !f.date
-        ? '<div class="rounded-xl bg-white border border-slate-200 p-5 text-center space-y-2"><p class="text-sm text-slate-600">All caught up. Every category is confirmed.</p><button type="button" data-clear-filter="all" class="h-11 px-4 rounded-xl border border-slate-300 font-semibold text-sm">Show all</button></div>'
-        : '<div class="rounded-xl bg-white border border-slate-200 p-5 text-center space-y-2"><p class="text-sm text-slate-600">Nothing matches these filters.</p><button type="button" data-clear-filter="all" class="h-11 px-4 rounded-xl border border-slate-300 font-semibold text-sm">Clear</button></div>';
+        ? '<div class="panel p-5 text-center space-y-2"><p class="text-sm text-ivory-200">All caught up. Every category is confirmed.</p><button type="button" data-clear-filter="all" class="btn h-11 px-4 font-semibold text-sm">Show all</button></div>'
+        : '<div class="panel p-5 text-center space-y-2"><p class="text-sm text-ivory-200">Nothing matches these filters.</p><button type="button" data-clear-filter="all" class="btn h-11 px-4 font-semibold text-sm">Clear</button></div>';
       return;
     }
     const groups = new Map();
@@ -1108,10 +1221,10 @@
     list.innerHTML = Array.from(groups, ([date, rows]) => `
       <section>
         <div class="flex items-baseline justify-between px-1 pb-1">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">${escapeHtml(friendlyDay(date, today))}</h3>
-          <span class="day-total text-xs font-semibold text-slate-600 tabular">${formatMoney(rows.reduce((s, r) => s + r.amount_paise, 0))}</span>
+          <h3 class="font-display text-xs font-semibold uppercase tracking-[0.16em] text-gold-400"><span aria-hidden="true" class="text-gold-600">♦ </span>${escapeHtml(friendlyDay(date, today))}</h3>
+          <span class="day-total text-xs font-semibold text-ivory-300 tabular">${formatMoney(rows.reduce((s, r) => s + r.amount_paise, 0))}</span>
         </div>
-        <ul class="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${rows.map(rowHtml).join('')}</ul>
+        <ul class="panel divide-y divide-gold-500/20 overflow-hidden">${rows.map(rowHtml).join('')}</ul>
       </section>`).join('');
   }
 
@@ -1262,10 +1375,11 @@
     const ambiguous = Boolean(parsed && parsed.amount_ambiguous && !d.amountManual);
     const amountChip = $('#pill-amount');
     amountChip.textContent = f.amount_paise === null ? '₹ ?' : formatMoney(f.amount_paise);
-    amountChip.classList.toggle('bg-slate-800', !ambiguous);
-    amountChip.classList.toggle('text-white', !ambiguous);
-    amountChip.classList.toggle('bg-amber-400', ambiguous);
-    amountChip.classList.toggle('text-slate-900', ambiguous);
+    amountChip.classList.toggle('btn-gold', !ambiguous);
+    amountChip.classList.toggle('bg-crimson-600', ambiguous);
+    amountChip.classList.toggle('text-ivory-50', ambiguous);
+    amountChip.classList.toggle('border', ambiguous);
+    amountChip.classList.toggle('border-crimson-300', ambiguous);
     amountChip.setAttribute('aria-label', `Amount ${amountChip.textContent}. Change`);
     amountChip.hidden = editingChip === 'amount';
     $('#draft-amount').hidden = editingChip !== 'amount';
@@ -1296,9 +1410,9 @@
       for (const v of parsed.amount_candidates) add(v);
       if (parsed.amount_joined !== null) add(parsed.amount_joined);
       else if (parsed.amount_sum !== null) add(parsed.amount_sum, 'Total');
-      choices.innerHTML = `<span class="shrink-0 text-xs font-medium text-amber-800">Which amount?</span>${values.map(({ value, label }) => {
+      choices.innerHTML = `<span class="shrink-0 text-xs font-medium text-gold-300">Which amount?</span>${values.map(({ value, label }) => {
         const isDefault = value === parsed.amount;
-        return `<button type="button" data-choice="${value}" class="choice h-11 min-w-11 shrink-0 px-3 rounded-full ${isDefault ? 'border-2 border-amber-500 bg-amber-50' : 'border border-slate-300 bg-white'} font-semibold tabular">${label ? `${label} ` : ''}${formatMoney(Math.round(value * 100))}</button>`;
+        return `<button type="button" data-choice="${value}" class="choice h-11 min-w-11 shrink-0 px-3 rounded-sm ${isDefault ? 'border-2 border-gold-400 bg-gold-400/15 text-gold-200' : 'border border-gold-500/40 bg-black/30 text-ivory-100'} font-semibold tabular">${label ? `${label} ` : ''}${formatMoney(Math.round(value * 100))}</button>`;
       }).join('')}`;
     }
   }
@@ -1395,7 +1509,7 @@
     if (!tray.hidden) {
       const current = state.draft.resolved.fields.category;
       tray.innerHTML = CATEGORIES.map((c) => `<button type="button" data-draft-category="${escapeHtml(c)}" aria-pressed="${c === current}"
-        class="h-12 rounded-xl ${c === current ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`).join('');
+        class="tile h-12 text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`).join('');
     }
   });
   $('#draft-tray').addEventListener('click', (event) => {
@@ -1766,8 +1880,8 @@
       micLook = look;
       btn.innerHTML = look === 'keyboard' ? KEYBOARD_ICON : look === 'idle' ? MIC_ICON : STOP_ICON;
       btn.classList.toggle('mic-listening', look === 'listening');
-      btn.classList.toggle('bg-rose-600', look !== 'keyboard');
-      btn.classList.toggle('bg-slate-600', look === 'keyboard');
+      btn.classList.toggle('chip-red', look !== 'keyboard');
+      btn.classList.toggle('chip-slate', look === 'keyboard');
       btn.classList.toggle('opacity-70', look === 'finishing');
       btn.setAttribute('aria-pressed', String(look === 'listening'));
       btn.setAttribute('aria-label', look === 'keyboard' ? 'Type the expense' : look === 'idle' ? 'Speak your expense' : look === 'listening' ? 'Stop listening' : 'Finishing');
@@ -1778,9 +1892,9 @@
     else if (phase === 'stopping') { status = VOICE_MESSAGES.stopping; error = false; }
     const line = $('#mic-status');
     line.textContent = status;
-    line.classList.toggle('text-rose-700', error);
+    line.classList.toggle('text-crimson-300', error);
     line.classList.toggle('font-medium', error);
-    line.classList.toggle('text-slate-500', !error);
+    line.classList.toggle('text-ivory-400', !error);
   }
 
   $('#mic-btn').addEventListener('click', () => {
@@ -1830,13 +1944,12 @@
     $('#sheet-categories').innerHTML = CATEGORIES.map((c) => {
       const on = c === sheetState.category;
       return `<button type="button" data-sheet-category="${escapeHtml(c)}" aria-pressed="${on}"
-        class="h-12 rounded-xl ${on ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
+        class="tile h-12 text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
     }).join('');
     $$('.edit-user').forEach((b) => {
       const on = b.dataset.editUser === sheetState.user;
       b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('bg-white', on);
-      b.classList.toggle('shadow', on);
+      b.classList.toggle('is-on', on);
     });
   }
 
@@ -1973,13 +2086,12 @@
       const on = name === p;
       b.innerHTML = `${personDisc(name, 'size-7 text-sm')}<span>${name}</span>`;
       b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('border-slate-800', on);
-      b.classList.toggle('border-slate-200', !on);
+      b.classList.toggle('tile-on', on);
     });
     const sw = $('#auto-add-switch');
     sw.setAttribute('aria-checked', String(state.settings.autoAdd));
-    $('#auto-add-track').classList.toggle('bg-emerald-600', state.settings.autoAdd);
-    $('#auto-add-track').classList.toggle('bg-slate-300', !state.settings.autoAdd);
+    $('#auto-add-track').classList.toggle('bg-gold-500', state.settings.autoAdd);
+    $('#auto-add-track').classList.toggle('bg-black/40', !state.settings.autoAdd);
     $('#auto-add-knob').style.transform = state.settings.autoAdd ? 'translateX(20px)' : '';
   }
 
@@ -2139,8 +2251,7 @@
     $$('[data-export-mode]').forEach((b) => {
       const on = b.dataset.exportMode === exportState.mode;
       b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('border-slate-800', on);
-      b.classList.toggle('border-slate-200', !on);
+      b.classList.toggle('tile-on', on);
     });
     $('#export-range').hidden = exportState.mode !== 'custom';
     const go = $('#export-go');
@@ -2290,7 +2401,11 @@
   // ------------------------------------------------------------------
   if (window.Chart) {
     window.Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    window.Chart.defaults.color = '#666666';
+    window.Chart.defaults.color = INK.tick;
+    Object.assign(window.Chart.defaults.plugins.tooltip, {
+      backgroundColor: 'rgba(8, 20, 15, 0.96)', borderColor: 'rgba(227, 196, 111, 0.7)', borderWidth: 1,
+      titleColor: '#eed58a', bodyColor: '#f3ead3', footerColor: '#f3ead3', cornerRadius: 2,
+    });
   }
   if (!SR) {
     state.ui.micMode = 'keyboard';

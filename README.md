@@ -40,8 +40,10 @@ your two email addresses, so there's no login code to maintain.
   chart by category and a chart by day against the previous period. Tap a bar or a person to filter the
   list. **Everyday only** leaves rent and bills out of the numbers.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
-- **Installable PWA** with an offline app shell. Tailwind and Chart.js are served from the app itself, not
-  a CDN.
+- **Royal court meets casino look**: green baize, burgundy velvet and gilt trim, Cinzel serif headings,
+  square-cut panels, and casino chips for the mic and Add buttons.
+- **Installable PWA** with an offline app shell. Tailwind, Chart.js and the heading font are served from the
+  app itself, not a CDN.
 
 ## Project structure
 
@@ -67,7 +69,7 @@ your two email addresses, so there's no login code to maintain.
 │   │   ├── csv.js           # CSV export
 │   │   ├── voice-commands.js# Spoken punctuation and "done" / "end note"
 │   │   └── voice-machine.js # Dictation as a testable state machine
-│   ├── vendor/              # Tailwind browser build and Chart.js, pinned (npm run vendor)
+│   ├── vendor/              # Tailwind browser build, Chart.js and the Cinzel font, pinned (npm run vendor)
 │   ├── manifest.json
 │   ├── sw.js                # Service worker (offline shell)
 │   ├── _headers             # Security and caching headers
@@ -178,8 +180,8 @@ npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"   # in one terminal
 node scripts/browser-check.mjs                             # in another
 ```
 
-To update Tailwind or Chart.js, change the exact version in `package.json`, run `npm install` and
-`npm run vendor`, and update the two file names in `public/index.html` and `public/sw.js`.
+To update Tailwind, Chart.js or the Cinzel font, change the exact version in `package.json`, run
+`npm install` and `npm run vendor`, and update the file names in `public/index.html` and `public/sw.js`.
 
 The app calls the API on the same origin (`/api/...`), so CORS isn't needed. To call the API from
 another origin during development, set `ALLOWED_ORIGINS` in `wrangler.toml` (comma-separated).

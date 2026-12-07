@@ -16,6 +16,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@fontsource-variable/cinzel": "5.3.1",
     "@tailwindcss/browser": "4.3.5",
     "chart.js": "4.6.2",
     "miniflare": "^4.20260730.0",

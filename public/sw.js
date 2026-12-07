@@ -3,13 +3,13 @@
 //   /vendor/*  cache first: the file names carry the library version and never change
 //   the rest   network first with a 3 s timeout, falling back to the cache, so a deploy can
 //              never pair a new page with an old shared module
-const VERSION = 'mbw-v4';
+const VERSION = 'mbw-v5';
 const SHARED = [
   '/shared/constants.js', '/shared/csv.js', '/shared/dates.js', '/shared/keywords-india.js', '/shared/money.js',
   '/shared/parser.js', '/shared/resolve.js', '/shared/summary.js', '/shared/voice-commands.js',
   '/shared/voice-machine.js',
 ];
-const VENDOR = ['/vendor/tailwind-browser-4.3.5.js', '/vendor/chart-4.6.2.umd.min.js'];
+const VENDOR = ['/vendor/tailwind-browser-4.3.5.js', '/vendor/chart-4.6.2.umd.min.js', '/vendor/cinzel-latin-wght-5.3.1.woff2'];
 const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', ...VENDOR, ...SHARED];
 const NETWORK_TIMEOUT_MS = 3000;
 
