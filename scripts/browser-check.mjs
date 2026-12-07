@@ -784,6 +784,41 @@ async function checks() {
     });
   });
 
+  await row('B28', async () => {
+    // The look follows whose phone it is: Straw Hat for Husband, Hunger Games for Wife.
+    await seed([
+      { user: 'Husband', text: 'Petrol', paise: 150000, category: 'Transport & Fuel', date: TODAY() },
+      { text: 'Zepto groceries', paise: 90000, category: 'Groceries', date: TODAY() },
+    ]);
+    const look = (page) => page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      meta: document.querySelector('meta[name="theme-color"]').content,
+      header: getComputedStyle(document.querySelector('#app-header')).backgroundColor,
+      tick: window.Chart && window.Chart.getChart('category-chart') ? window.Chart.getChart('category-chart').options.scales.y.ticks.color : null,
+    }));
+    await withPage({ storage: { 'mbw.user': 'Husband', 'mbw.view': 'month' } }, async ({ page }) => {
+      await ready(page);
+      await page.waitForSelector('#charts:not([hidden])');
+      assert.deepEqual(await look(page), { theme: 'straw-hat', meta: '#c8262b', header: 'rgb(200, 38, 43)', tick: '#1c1a17' });
+      // Switching the phone's owner switches the look and rebuilds the chart in the new ink.
+      await page.click('#profile-chip');
+      await page.click('[data-menu-profile="Wife"]');
+      await page.keyboard.press('Escape');
+      await waitFor('chart rebuilt in Hunger Games ink', () => look(page), (v) => v.tick === '#1b1b1b');
+      assert.deepEqual(await look(page), { theme: 'hunger-games', meta: '#1b1b1b', header: 'rgb(27, 27, 27)', tick: '#1b1b1b' });
+      assert.equal(await page.isVisible('#charts'), true, 'chart still shown after the switch');
+    });
+    // Wife's phone is in her theme before the app script runs, so it never flashes Straw Hat.
+    const session = await open({ before: (page) => page.route('**/shared/constants.js', (r) => r.abort()) });
+    try {
+      await session.page.waitForLoadState('load');
+      assert.equal(await session.page.evaluate(() => document.documentElement.dataset.theme), 'hunger-games');
+      assert.equal(await session.page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(239, 237, 234)');
+    } finally {
+      await session.context.close();
+    }
+  });
+
   // ---------------------------------------------------------------- Check 7
   for (const size of [PHONE, SMALL]) {
     const tag = `@${size.width}x${size.height}`;
@@ -865,8 +900,8 @@ async function checks() {
         await measure('.tray [data-tray-category]', 9);
 
         // L9 needs a tray open: check colours now
-        const HUSBAND = 'rgb(207, 42, 39)';
-        const WIFE = 'rgb(228, 102, 194)';
+        const HUSBAND = 'rgb(185, 31, 36)';
+        const WIFE = 'rgb(224, 122, 18)';
         const colours = await page.evaluate(() => {
           const bg = (el) => getComputedStyle(el).backgroundColor;
           const one = (sel) => bg(document.querySelector(sel));

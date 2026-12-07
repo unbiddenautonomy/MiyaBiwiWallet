@@ -20,11 +20,11 @@ export const LIMITS = {
   OUTBOX_MAX: 50,
 };
 export const USER_META = {
-  // Husband wears Straw Hat red, Wife wears Big Mom pink. The pair passes the colour-blind
-  // separation and 3:1 contrast checks on the dark chart panel. ink is the text colour on the
-  // person's colour: white on the red is 5.2:1, plum on the pink is 6.1:1.
-  Husband: { initial: 'H', emoji: '👨', color: '#cf2a27', ink: '#ffffff' },
-  Wife:    { initial: 'W', emoji: '👩', color: '#e466c2', ink: '#2a0820' },
+  // Husband wears Straw Hat red, Wife wears Hunger Games fire orange. The pair passes the
+  // colour-blind separation check (ΔE 17.6) and 3:1 contrast on the white chart panel. ink is the
+  // text colour on the person's colour: white on the red is 6.4:1, coal on the orange is 5.7:1.
+  Husband: { initial: 'H', emoji: '👨', color: '#b91f24', ink: '#ffffff' },
+  Wife:    { initial: 'W', emoji: '👩', color: '#e07a12', ink: '#1b1b1b' },
 };
 export const CATEGORY_META = {
   'Groceries':         { emoji: '🛒', short: 'Groceries' },

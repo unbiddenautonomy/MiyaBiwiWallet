@@ -40,10 +40,11 @@ your two email addresses, so there's no login code to maintain.
   chart by category and a chart by day against the previous period. Tap a bar or a person to filter the
   list. **Everyday only** leaves rent and bills out of the numbers.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
-- **Royal court meets casino look**: green baize, burgundy velvet and gilt trim, Cinzel serif headings,
-  square-cut panels, and casino chips for the mic and Add buttons. Husband wears Straw Hat red with a
-  straw-gold brim and Wife wears Big Mom pink with polka dots, in the charts, the split bar and the
-  person discs.
+- **A theme for each of you**, picked by whose phone it is: Straw Hat on Husband's phone (Luffy red bar,
+  straw yellow for what is selected, navy panels) and Hunger Games on Wife's phone (coal and ash with
+  fire orange). Both are plain flat colours with square-cut panels, Cinzel serif headings and casino chips
+  for the mic and Add buttons. In the data, Husband is Straw Hat red with a straw ring and Wife is fire
+  orange with a coal ring, in the charts, the split bar and the person discs.
 - **Installable PWA** with an offline app shell. Tailwind, Chart.js and the heading font are served from the
   app itself, not a CDN.
 
