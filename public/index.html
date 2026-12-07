@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>MiyaBiwi Wallet</title>
   <meta name="description" content="Shared daily expense tracker for the two of us.">
   <meta name="theme-color" content="#1e293b">
@@ -15,27 +15,24 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+  <script src="/vendor/tailwind-browser-4.3.5.js"></script>
+  <script defer src="/vendor/chart-4.6.2.umd.min.js"></script>
 
   <style type="text/tailwindcss">
     @theme {
       --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
     @layer base {
-      html { -webkit-tap-highlight-color: transparent; }
-      body { padding-bottom: env(safe-area-inset-bottom); }
+      html { height: 100%; -webkit-tap-highlight-color: transparent; }
+      body { height: var(--vvh, 100dvh); display: flex; flex-direction: column; overflow: hidden; }
     }
   </style>
   <style>
-    /* Chart palette (validated for colour-vision deficiency). Categories keep a fixed colour. */
+    /* A person's colour marks that person and nothing else. Categories carry an emoji and a label. */
     :root {
-      --surface: #ffffff;
-      --ink: #191919;
-      --ink-2: #666666;
-      --grid: #e7e7e7;
       --husband: #257de0;
       --wife: #f47230;
+      --composer-h: 81px;
     }
     .mic-listening { animation: mic-pulse 1.2s ease-in-out infinite; }
     @keyframes mic-pulse {
@@ -44,222 +41,223 @@
     }
     .sheet-enter { animation: sheet-up 0.18s ease-out; }
     @keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .load-bar { animation: load-bar 1.1s ease-in-out infinite; }
+    @keyframes load-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     .tabular { font-variant-numeric: tabular-nums; }
     [hidden] { display: none !important; }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen">
+<body class="bg-slate-100 text-slate-900 font-sans antialiased">
 
-  <!-- Top bar with persistent profile switcher -->
-  <header class="sticky top-0 z-30 bg-slate-800 text-white shadow" style="padding-top: env(safe-area-inset-top)">
-    <div class="max-w-xl mx-auto flex items-center justify-between gap-3 px-4 py-3">
-      <div class="min-w-0">
-        <h1 class="text-lg font-bold leading-tight">MiyaBiwi Wallet</h1>
-        <p class="text-xs text-slate-300 leading-tight">Our shared expenses</p>
-      </div>
-      <div role="radiogroup" aria-label="This phone belongs to" class="flex bg-slate-700 rounded-full p-1 text-sm font-semibold">
-        <button type="button" role="radio" data-profile="Husband" class="profile-pill px-3 py-1.5 rounded-full transition">👨 Husband</button>
-        <button type="button" role="radio" data-profile="Wife" class="profile-pill px-3 py-1.5 rounded-full transition">👩 Wife</button>
+  <header id="app-header" class="shrink-0 bg-slate-800 text-white" style="padding-top: env(safe-area-inset-top)">
+    <div class="max-w-xl mx-auto h-12 flex items-center justify-between gap-2 pl-4 pr-1">
+      <h1 class="text-base font-bold truncate">MiyaBiwi Wallet</h1>
+      <div class="flex items-center gap-1">
+        <button id="sync-chip" type="button" hidden class="h-11 px-3 rounded-full text-xs font-semibold text-amber-300"></button>
+        <button id="profile-chip" type="button" aria-haspopup="dialog"
+          class="h-11 pl-2 pr-3 rounded-full flex items-center gap-2 text-sm font-semibold active:bg-slate-700">
+          <span id="profile-disc" class="size-7 rounded-full flex items-center justify-center text-base font-bold bg-slate-600">?</span>
+          <span id="profile-name">Choose</span> <span aria-hidden="true">▾</span>
+        </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-xl mx-auto px-4 py-4 space-y-4">
+  <main id="scroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+    <div class="max-w-xl mx-auto px-3 py-3 space-y-3">
 
-    <!-- Session / network banner -->
-    <div id="banner" hidden class="rounded-xl bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 text-sm flex items-center justify-between gap-3">
-      <span id="banner-text"></span>
-      <button id="banner-action" type="button" class="shrink-0 font-semibold underline">Reload</button>
-    </div>
-
-    <!-- Quick add -->
-    <section aria-labelledby="add-title" class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 id="add-title" class="font-semibold text-slate-800">Add an expense</h2>
-        <label class="flex items-center gap-2 text-xs text-slate-500 select-none">
-          <input id="auto-add" type="checkbox" class="size-4 accent-slate-800">
-          Auto-add after voice
-        </label>
+      <div id="banner" hidden class="rounded-xl bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 text-sm flex items-center justify-between gap-3">
+        <span id="banner-text"></span>
+        <button id="banner-action" type="button" hidden class="shrink-0 h-11 px-2 font-semibold underline">Reload</button>
       </div>
 
-      <form id="add-form" class="space-y-3" autocomplete="off">
-        <div class="flex items-stretch gap-3">
-          <div class="flex-1 min-w-0">
-            <label for="quick-text" class="sr-only">What did you spend on?</label>
-            <input id="quick-text" type="text" inputmode="text" enterkeyhint="done"
-              class="w-full h-14 rounded-xl border border-slate-300 px-4 text-base focus:outline-none focus:ring-2 focus:ring-slate-800"
-              placeholder="Swiggy dinner 480">
+      <section id="period-bar" class="space-y-2" aria-label="Period">
+        <div role="tablist" aria-label="Timeframe"
+          class="grid grid-cols-3 rounded-xl border border-slate-300 bg-white overflow-hidden text-sm font-semibold">
+          <button type="button" role="tab" data-view="day" class="view-tab h-11">Day</button>
+          <button type="button" role="tab" data-view="week" class="view-tab h-11">Week</button>
+          <button type="button" role="tab" data-view="month" class="view-tab h-11">Month</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="prev-btn" type="button" aria-label="Previous period"
+            class="size-11 shrink-0 rounded-xl border border-slate-300 bg-white text-lg">‹</button>
+          <div id="period-btn" class="relative flex-1 min-w-0 h-11 rounded-xl border border-slate-300 bg-white px-2
+            flex items-center justify-center text-sm font-semibold tabular focus-within:ring-2 focus-within:ring-slate-800">
+            <span id="period-label" class="block truncate"></span>
+            <input id="explore-date" type="date" aria-label="Jump to a date" class="absolute inset-0 w-full h-full opacity-0">
           </div>
-          <button id="mic-btn" type="button" aria-label="Speak your expense"
-            class="shrink-0 size-14 rounded-full bg-rose-600 text-white text-2xl flex items-center justify-center shadow-md active:scale-95 transition disabled:bg-slate-300 disabled:shadow-none">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-7" aria-hidden="true">
-              <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/>
-              <path d="M17 12a1 1 0 1 1 2 0 7 7 0 0 1-6 6.93V21h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-2.07A7 7 0 0 1 5 12a1 1 0 1 1 2 0 5 5 0 0 0 10 0Z"/>
-            </svg>
+          <button id="next-btn" type="button" aria-label="Next period"
+            class="size-11 shrink-0 rounded-xl border border-slate-300 bg-white text-lg">›</button>
+          <button id="today-btn" type="button"
+            class="h-11 shrink-0 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold">Today</button>
+        </div>
+      </section>
+
+      <div id="load-strip" hidden>
+        <div id="load-progress" hidden class="h-1 rounded-full bg-slate-200 overflow-hidden" role="progressbar" aria-label="Refreshing">
+          <div class="load-bar h-1 w-2/5 bg-slate-500 rounded-full"></div>
+        </div>
+        <div id="refresh-failed" hidden class="flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 pl-3 text-sm text-amber-900">
+          <span id="refresh-failed-text"></span>
+          <button type="button" data-retry class="h-11 px-3 font-semibold underline">Retry</button>
+        </div>
+      </div>
+
+      <div id="screen-state" hidden>
+        <div id="skeleton" hidden class="space-y-3" aria-busy="true" aria-label="Loading">
+          <div class="h-32 rounded-2xl bg-slate-200 animate-pulse"></div>
+          <div class="grid grid-cols-2 gap-2"><div class="h-16 rounded-xl bg-slate-200 animate-pulse"></div><div class="h-16 rounded-xl bg-slate-200 animate-pulse"></div></div>
+          <div class="h-14 rounded-xl bg-slate-200 animate-pulse"></div>
+          <div class="h-14 rounded-xl bg-slate-200 animate-pulse"></div>
+        </div>
+        <div id="load-error" hidden class="rounded-2xl bg-white border border-slate-200 p-5 text-center space-y-3">
+          <p class="font-semibold text-slate-800">Couldn't load this period</p>
+          <p id="load-error-text" class="text-sm text-slate-500"></p>
+          <button type="button" data-retry class="h-11 px-5 rounded-xl bg-slate-800 text-white font-semibold">Retry</button>
+        </div>
+      </div>
+
+      <section id="kpis" hidden class="space-y-2" aria-label="Summary">
+        <div id="kpi-card" class="rounded-2xl bg-slate-800 text-white p-4">
+          <div class="flex items-baseline justify-between gap-3">
+            <p id="kpi-title" class="text-xs uppercase tracking-wide text-slate-300">Total spend</p>
+            <p id="kpi-count" class="text-xs text-slate-300 tabular"></p>
+          </div>
+          <p id="kpi-total" class="mt-1 text-3xl font-bold tabular"></p>
+          <p id="kpi-delta" class="mt-1 text-sm tabular"></p>
+          <p id="kpi-rate" class="mt-1 text-xs text-slate-300 tabular"><span id="kpi-burn"></span><span id="kpi-dot"> · </span><span id="kpi-pace"></span></p>
+        </div>
+        <div id="split-bar" role="img" class="flex h-2 rounded-full overflow-hidden bg-slate-200">
+          <span id="split-husband" style="background: var(--husband)"></span><span id="split-wife" style="background: var(--wife)"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="kpi-husband-card" type="button" aria-pressed="false" data-person="Husband"
+            class="person-card rounded-xl bg-white border border-slate-200 p-3 text-left">
+            <span class="flex items-center gap-1.5 text-xs text-slate-500">
+              <span class="person-dot size-2.5 rounded-full" style="background: var(--husband)"></span>Husband
+              <span id="kpi-husband-share" class="ml-auto tabular"></span>
+            </span>
+            <span id="kpi-husband" class="block mt-0.5 text-lg font-bold tabular"></span>
+          </button>
+          <button id="kpi-wife-card" type="button" aria-pressed="false" data-person="Wife"
+            class="person-card rounded-xl bg-white border border-slate-200 p-3 text-left">
+            <span class="flex items-center gap-1.5 text-xs text-slate-500">
+              <span class="person-dot size-2.5 rounded-full" style="background: var(--wife)"></span>Wife
+              <span id="kpi-wife-share" class="ml-auto tabular"></span>
+            </span>
+            <span id="kpi-wife" class="block mt-0.5 text-lg font-bold tabular"></span>
           </button>
         </div>
-        <p id="mic-status" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
+      </section>
 
-        <!-- Fields fill in live from the note above; editing one keeps your value. -->
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="add-amount" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
-              <span>Amount (₹)</span>
-              <span id="amount-state" class="font-normal"></span>
-            </label>
-            <input id="add-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0"
-              class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base font-semibold tabular focus:outline-none focus:ring-2 focus:ring-slate-800">
+      <section id="charts" hidden class="rounded-2xl bg-white border border-slate-200 p-3 space-y-2" aria-label="Charts">
+        <div class="flex items-center gap-2">
+          <div role="tablist" aria-label="Chart"
+            class="grid grid-cols-2 flex-1 rounded-xl border border-slate-300 overflow-hidden text-sm font-semibold">
+            <button type="button" role="tab" data-chart="category" class="chart-tab h-11">By category</button>
+            <button type="button" role="tab" data-chart="trend" class="chart-tab h-11">By day</button>
           </div>
-          <div>
-            <label for="add-category" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
-              <span>Category</span>
-              <span id="category-state" class="font-normal"></span>
-            </label>
-            <select id="add-category" class="w-full h-11 rounded-xl border border-slate-300 px-2 text-base bg-white focus:outline-none focus:ring-2 focus:ring-slate-800">
-              <option value="">✨ Auto</option>
-            </select>
-          </div>
-          <div>
-            <label for="add-date" class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
-              <span>Date</span>
-              <span id="date-state" class="font-normal"></span>
-            </label>
-            <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 ">
-              <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="add-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
-              <input id="add-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
-            </div>
-          </div>
-          <div>
-            <span class="block text-xs font-medium text-slate-500 mb-1">Spent by</span>
-            <div role="radiogroup" aria-label="Spent by" class="grid grid-cols-2 bg-slate-100 rounded-xl p-1 h-11 text-sm font-semibold">
-              <button type="button" role="radio" data-for="Husband" class="for-pill rounded-lg transition">👨 H</button>
-              <button type="button" role="radio" data-for="Wife" class="for-pill rounded-lg transition">👩 W</button>
-            </div>
-          </div>
+          <button id="everyday-toggle" type="button" aria-pressed="false"
+            class="h-11 shrink-0 px-3 rounded-xl border border-slate-300 text-sm font-semibold">Everyday only</button>
         </div>
+        <div id="category-chart-box" class="relative"><canvas id="category-chart" role="img"></canvas></div>
+        <div id="trend-chart-box" class="relative h-52" hidden><canvas id="trend-chart" role="img"></canvas></div>
+      </section>
 
-        <p id="entry-summary" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
+      <section id="list-section" hidden class="space-y-2" aria-label="Expenses">
+        <div id="filter-bar" class="flex items-center gap-2">
+          <select id="filter-category" aria-label="Filter by category"
+            class="h-11 flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm"></select>
+          <button id="review-chip" type="button" aria-pressed="false" hidden
+            class="h-11 shrink-0 px-3 rounded-xl bg-amber-100 text-amber-900 text-sm font-semibold"></button>
+          <button id="export-btn" type="button"
+            class="h-11 shrink-0 px-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold">Export</button>
+        </div>
+        <div id="filter-chips" hidden class="flex items-center gap-2 overflow-x-auto whitespace-nowrap text-sm text-slate-600">
+          <span id="filter-summary" class="tabular"></span>
+          <span id="filter-chip-list" class="contents"></span>
+          <button id="filter-clear" type="button" class="h-11 shrink-0 px-3 font-semibold underline">Clear all</button>
+        </div>
+        <div id="expense-list" class="space-y-3"></div>
+      </section>
+    </div>
+  </main>
 
-        <button id="add-btn" type="submit"
-          class="w-full h-12 rounded-xl bg-slate-800 text-white font-semibold text-base active:scale-[0.99] transition disabled:opacity-50">
-          Add expense
+  <footer id="composer" class="shrink-0 bg-white border-t border-slate-200" style="padding-bottom: env(safe-area-inset-bottom)">
+    <div class="relative max-w-xl mx-auto px-3 py-2 space-y-2">
+      <div id="draft-tray" hidden class="grid grid-cols-3 gap-2" role="group" aria-label="Category for this expense"></div>
+      <div id="amount-choices" hidden role="group" aria-label="Which amount?" class="flex items-center gap-2 overflow-x-auto"></div>
+      <div id="preview-pill" hidden role="group" aria-label="This expense will be saved as" class="flex items-center gap-2 overflow-x-auto">
+        <button id="pill-amount" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-800 text-white font-semibold tabular"></button>
+        <input id="draft-amount" hidden type="text" inputmode="decimal" enterkeyhint="done" aria-label="Amount in rupees" placeholder="₹ amount"
+          class="h-11 w-28 shrink-0 rounded-full border-2 border-slate-800 px-3 text-base font-semibold tabular focus:outline-none">
+        <button id="pill-category" type="button" aria-haspopup="true" aria-expanded="false" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
+        <button id="pill-date" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
+        <button id="pill-user" type="button" class="pill-chip h-11 min-w-11 shrink-0 px-3 rounded-full bg-slate-100 text-sm font-medium flex items-center gap-1.5"></button>
+        <button id="pill-description" type="button" class="pill-chip h-11 min-w-11 shrink-0 max-w-44 truncate px-3 rounded-full bg-slate-100 text-sm font-medium"></button>
+        <input id="draft-description" hidden type="text" maxlength="200" enterkeyhint="done" aria-label="Description"
+          class="h-11 w-48 shrink-0 rounded-full border-2 border-slate-800 px-3 text-base focus:outline-none">
+      </div>
+      <form id="add-form" class="flex items-center gap-2" autocomplete="off">
+        <label for="quick-text" class="sr-only">What did you spend on?</label>
+        <input id="quick-text" type="text" inputmode="text" enterkeyhint="done" placeholder="Swiggy dinner 480"
+          class="flex-1 min-w-0 h-12 rounded-xl border border-slate-300 px-3 text-base focus:outline-none focus:ring-2 focus:ring-slate-800">
+        <button id="mic-btn" type="button" aria-label="Speak your expense" aria-pressed="false"
+          class="shrink-0 size-14 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md"></button>
+        <button id="add-btn" type="submit" aria-label="Add expense"
+          class="shrink-0 size-14 rounded-full bg-slate-800 text-white flex items-center justify-center shadow-md">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="size-7" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-6 6m6-6 6 6"/>
+          </svg>
         </button>
       </form>
-    </section>
-
-    <!-- Explorer & Reports -->
-    <section aria-labelledby="explorer-title" class="bg-white rounded-2xl shadow-sm p-4 space-y-4">
-      <h2 id="explorer-title" class="font-semibold text-slate-800">Explorer &amp; Reports</h2>
-
-      <div class="flex items-center gap-2">
-        <button id="prev-btn" type="button" aria-label="Previous period"
-          class="size-11 shrink-0 rounded-xl border border-slate-300 text-lg active:bg-slate-100">‹</button>
-        <label for="explore-date" class="sr-only">Explore date</label>
-        <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 flex-1 min-w-0">
-          <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="explore-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
-          <input id="explore-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
-        </div>
-        <button id="next-btn" type="button" aria-label="Next period"
-          class="size-11 shrink-0 rounded-xl border border-slate-300 text-lg active:bg-slate-100">›</button>
-        <button id="today-btn" type="button" class="h-11 shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-medium active:bg-slate-100">Today</button>
-      </div>
-
-      <div role="tablist" aria-label="Timeframe" class="grid grid-cols-3 bg-slate-100 rounded-xl p-1 text-sm font-semibold">
-        <button type="button" role="tab" data-view="day" class="view-tab h-9 rounded-lg transition">Day</button>
-        <button type="button" role="tab" data-view="week" class="view-tab h-9 rounded-lg transition">Week</button>
-        <button type="button" role="tab" data-view="month" class="view-tab h-9 rounded-lg transition">Month</button>
-      </div>
-
-      <p id="period-label" class="text-sm text-slate-500 text-center tabular"></p>
-
-      <!-- KPI cards -->
-      <div class="grid grid-cols-2 gap-3">
-        <div class="col-span-2 rounded-xl bg-slate-800 text-white p-4">
-          <p class="text-xs uppercase tracking-wide text-slate-300">Total spend</p>
-          <p id="kpi-total" class="text-3xl font-bold mt-1">₹0</p>
-          <p id="kpi-count" class="text-xs text-slate-300 mt-1">0 expenses</p>
-        </div>
-        <div class="rounded-xl border border-slate-200 p-3">
-          <p class="text-xs text-slate-500 flex items-center gap-1.5">
-            <span class="inline-block size-2.5 rounded-full" style="background: var(--husband)"></span> 👨 Husband
-          </p>
-          <p id="kpi-husband" class="text-xl font-bold mt-1">₹0</p>
-          <p id="kpi-husband-share" class="text-xs text-slate-500"></p>
-        </div>
-        <div class="rounded-xl border border-slate-200 p-3">
-          <p class="text-xs text-slate-500 flex items-center gap-1.5">
-            <span class="inline-block size-2.5 rounded-full" style="background: var(--wife)"></span> 👩 Wife
-          </p>
-          <p id="kpi-wife" class="text-xl font-bold mt-1">₹0</p>
-          <p id="kpi-wife-share" class="text-xs text-slate-500"></p>
-        </div>
-      </div>
-
-      <div id="charts" class="space-y-4">
-        <div>
-          <h3 class="text-sm font-semibold text-slate-700 mb-2">Spending by category</h3>
-          <div class="relative h-56"><canvas id="category-chart" aria-label="Spending by category" role="img"></canvas></div>
-          <ul id="category-legend" class="mt-3 divide-y divide-slate-100 text-sm"></ul>
-        </div>
-        <div>
-          <h3 id="trend-title" class="text-sm font-semibold text-slate-700 mb-2">Husband vs Wife</h3>
-          <div class="relative h-56"><canvas id="trend-chart" aria-label="Spending trend by person" role="img"></canvas></div>
-        </div>
-      </div>
-      <p id="charts-empty" hidden class="text-center text-sm text-slate-500 py-6">No expenses in this period yet.</p>
-
-      <div>
-        <h3 class="text-sm font-semibold text-slate-700 mb-2">Expenses</h3>
-        <div id="expense-list" class="space-y-4"></div>
-        <p id="list-loading" hidden class="text-center text-sm text-slate-500 py-4">Loading…</p>
-      </div>
-    </section>
-
-    <p class="text-center text-xs text-slate-400 pb-6">Voice: say "full stop", "comma" or "hyphen" for punctuation, and "done" or "end note" to finish. Tap a category badge to change it, or an expense to edit or delete it.</p>
-  </main>
+      <p id="mic-status" class="text-xs text-slate-500 empty:hidden" aria-live="polite"></p>
+      <input id="draft-date" type="date" tabindex="-1" aria-hidden="true" class="absolute left-0 bottom-0 size-px opacity-0 pointer-events-none">
+    </div>
+  </footer>
 
   <!-- Edit sheet -->
   <div id="sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
-    <div data-close-sheet class="absolute inset-0 bg-slate-900/50"></div>
+    <div data-close="sheet" class="absolute inset-0 bg-slate-900/50"></div>
     <div role="dialog" aria-modal="true" aria-labelledby="sheet-title"
-      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4 max-h-[90vh] overflow-y-auto"
+      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4 max-h-[90dvh] overflow-y-auto"
       style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
+      <p id="sheet-conflict" hidden class="rounded-xl bg-amber-100 border border-amber-300 text-amber-900 px-3 py-2 text-sm font-medium"></p>
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h2 id="sheet-title" class="font-semibold text-slate-800 truncate"></h2>
-          <p id="sheet-subtitle" class="text-xs text-slate-500"></p>
+          <h2 id="sheet-title" class="font-semibold text-slate-800 break-words"></h2>
+          <p id="sheet-subtitle" class="text-xs text-slate-500 tabular"></p>
         </div>
-        <button type="button" data-close-sheet aria-label="Close" class="size-9 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+        <button type="button" data-close="sheet" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
       </div>
-
-      <div>
-        <p class="text-xs font-medium text-slate-500 mb-2">Category (one tap saves)</p>
-        <div id="sheet-categories" class="grid grid-cols-3 gap-2"></div>
-      </div>
-
-      <form id="sheet-form" class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
+      <form id="sheet-form" class="grid grid-cols-2 gap-3" novalidate>
+        <div class="col-span-2">
+          <p class="text-xs font-medium text-slate-500 mb-2">Category</p>
+          <div id="sheet-categories" class="grid grid-cols-3 gap-2" role="group" aria-label="Category"></div>
+        </div>
         <div>
           <label for="edit-amount" class="block text-xs font-medium text-slate-500 mb-1">Amount (₹)</label>
-          <input id="edit-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required
-            class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base">
+          <input id="edit-amount" type="text" inputmode="decimal"
+            class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base tabular">
         </div>
         <div>
           <label for="edit-date" class="block text-xs font-medium text-slate-500 mb-1">Date</label>
-          <div class="date-field relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800 ">
-            <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span data-date-label="edit-date" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
-            <input id="edit-date" type="date" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
+          <div class="relative h-11 rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-800">
+            <span class="pointer-events-none absolute inset-0 flex items-center justify-between gap-2 px-3 text-base"><span id="edit-date-label" class="truncate tabular"></span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5 text-slate-400 shrink-0" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+            <input id="edit-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
           </div>
         </div>
+        <p id="edit-amount-error" hidden class="col-span-2 -mt-1 text-xs font-medium text-rose-700" role="alert"></p>
         <div class="col-span-2">
           <label for="edit-description" class="block text-xs font-medium text-slate-500 mb-1">Description</label>
-          <input id="edit-description" type="text" maxlength="200" required
+          <input id="edit-description" type="text" maxlength="200"
             class="w-full h-11 rounded-xl border border-slate-300 px-3 text-base">
         </div>
         <div class="col-span-2">
           <span class="block text-xs font-medium text-slate-500 mb-1">Spent by</span>
-          <div role="radiogroup" aria-label="Spent by" class="grid grid-cols-2 bg-slate-100 rounded-xl p-1 h-11 text-sm font-semibold">
-            <button type="button" role="radio" data-edit-user="Husband" class="edit-user rounded-lg transition">👨 Husband</button>
-            <button type="button" role="radio" data-edit-user="Wife" class="edit-user rounded-lg transition">👩 Wife</button>
+          <div role="radiogroup" aria-label="Spent by" class="grid grid-cols-2 bg-slate-100 rounded-xl p-1 h-12 text-sm font-semibold">
+            <button type="button" role="radio" data-edit-user="Husband" class="edit-user rounded-lg">Husband</button>
+            <button type="button" role="radio" data-edit-user="Wife" class="edit-user rounded-lg">Wife</button>
           </div>
         </div>
         <button type="submit" class="col-span-2 h-12 rounded-xl bg-slate-800 text-white font-semibold">Save changes</button>
@@ -268,16 +266,64 @@
     </div>
   </div>
 
-  <!-- Confirm dialog -->
+  <!-- Menu: whose phone this is, and auto-add -->
+  <div id="menu" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
+    <div data-close="menu" class="absolute inset-0 bg-slate-900/50"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="menu-title"
+      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4"
+      style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="menu-title" class="font-semibold text-slate-800">This phone belongs to</h2>
+        <button type="button" data-close="menu" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="menu-title">
+        <button type="button" role="radio" data-menu-profile="Husband" class="h-12 rounded-xl border-2 font-semibold flex items-center justify-center gap-2"></button>
+        <button type="button" role="radio" data-menu-profile="Wife" class="h-12 rounded-xl border-2 font-semibold flex items-center justify-center gap-2"></button>
+      </div>
+      <button id="auto-add-switch" type="button" role="switch" aria-checked="false"
+        class="w-full h-12 rounded-xl border border-slate-200 px-3 flex items-center justify-between gap-3 text-left">
+        <span><span class="block text-sm font-semibold">Auto-add after voice</span>
+          <span class="block text-xs text-slate-500">Saves by itself when the amount is clear</span></span>
+        <span id="auto-add-track" class="relative w-11 h-6 shrink-0 rounded-full bg-slate-300"><span id="auto-add-knob" class="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow"></span></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Export -->
+  <div id="export-sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
+    <div data-close="export-sheet" class="absolute inset-0 bg-slate-900/50"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="export-title"
+      class="sheet-enter relative w-full max-w-xl bg-white rounded-t-2xl sm:rounded-2xl p-4 space-y-4"
+      style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="export-title" class="font-semibold text-slate-800">Export as CSV</h2>
+        <button type="button" data-close="export-sheet" aria-label="Close" class="size-11 shrink-0 rounded-full bg-slate-100 text-slate-600">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to export">
+        <button type="button" role="radio" data-export-mode="view" class="h-12 rounded-xl border-2 text-sm font-semibold">This view</button>
+        <button type="button" role="radio" data-export-mode="custom" class="h-12 rounded-xl border-2 text-sm font-semibold">Custom range</button>
+      </div>
+      <div id="export-range" hidden class="grid grid-cols-2 gap-2">
+        <label class="text-xs font-medium text-slate-500">From
+          <input id="export-start" type="date" class="mt-1 w-full h-11 rounded-xl border border-slate-300 px-2 text-base"></label>
+        <label class="text-xs font-medium text-slate-500">To
+          <input id="export-end" type="date" class="mt-1 w-full h-11 rounded-xl border border-slate-300 px-2 text-base"></label>
+      </div>
+      <p id="export-note" class="text-sm text-slate-600 empty:hidden"></p>
+      <button id="export-go" type="button" class="w-full h-12 rounded-xl bg-slate-800 text-white font-semibold"></button>
+    </div>
+  </div>
+
+  <!-- Confirm dialog (large amounts) -->
   <div id="confirm" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6">
     <div data-confirm="cancel" class="absolute inset-0 bg-slate-900/50"></div>
     <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text"
       class="sheet-enter relative w-full max-w-sm bg-white rounded-2xl p-5 space-y-4">
-      <h2 id="confirm-title" class="font-semibold text-slate-800">Delete this expense?</h2>
+      <h2 id="confirm-title" class="font-semibold text-slate-800 tabular"></h2>
       <p id="confirm-text" class="text-sm text-slate-600"></p>
       <div class="grid grid-cols-2 gap-3">
         <button type="button" data-confirm="cancel" class="h-11 rounded-xl border border-slate-300 font-semibold">Cancel</button>
-        <button type="button" data-confirm="ok" class="h-11 rounded-xl bg-red-600 text-white font-semibold">Delete</button>
+        <button type="button" data-confirm="ok" class="h-11 rounded-xl bg-slate-800 text-white font-semibold">Save</button>
       </div>
     </div>
   </div>
@@ -286,7 +332,7 @@
   <div id="welcome" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-900/70">
     <div class="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 text-center">
       <h2 class="text-lg font-bold">Whose phone is this?</h2>
-      <p class="text-sm text-slate-600">New expenses will be logged for this person by default. You can switch any time from the top bar.</p>
+      <p class="text-sm text-slate-600">New expenses will be logged for this person by default. You can change it any time from the top bar.</p>
       <div class="grid grid-cols-2 gap-3">
         <button type="button" data-welcome="Husband" class="h-20 rounded-xl border-2 border-slate-200 text-lg font-semibold active:bg-slate-100">👨<br>Husband</button>
         <button type="button" data-welcome="Wife" class="h-20 rounded-xl border-2 border-slate-200 text-lg font-semibold active:bg-slate-100">👩<br>Wife</button>
@@ -294,1022 +340,1975 @@
     </div>
   </div>
 
-  <!-- Toast -->
   <div id="toast" hidden role="status" aria-live="polite"
-    class="fixed left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] rounded-full bg-slate-900 text-white text-sm px-4 py-2.5 shadow-lg"
-    style="bottom: calc(1.25rem + env(safe-area-inset-bottom))"></div>
+    class="fixed left-1/2 -translate-x-1/2 z-[60] w-max max-w-[92vw] rounded-full bg-slate-900 text-white text-sm pl-4 pr-1 shadow-lg flex items-center gap-2"
+    style="bottom: calc(var(--composer-h) + 12px)">
+    <span id="toast-text" class="py-3 pr-3"></span>
+    <button id="toast-action" type="button" hidden class="h-11 px-3 rounded-full font-semibold text-amber-300"></button>
+  </div>
 
   <script type="module">
-  import { applyVoiceCommands, joinChunks } from '/voice-commands.js';
+  import { CATEGORIES, CATEGORY_META, FIXED_CATEGORIES, LIMITS, USERS, USER_META } from '/shared/constants.js';
+  import {
+    addDays, comparisonRange, diffDays, eachDay, elapsedDays, formatDate, friendlyDay, istTimestamp, istToday,
+    isValidDate, rangeFor, shiftAnchor,
+  } from '/shared/dates.js';
+  import { formatMoney, formatMoneyCompact, parseAmountInput } from '/shared/money.js';
+  import { resolveExpense } from '/shared/resolve.js';
+  import { summarize } from '/shared/summary.js';
+  import { csvFileName, toCsv } from '/shared/csv.js';
+  import { VOICE, VOICE_MESSAGES, finishMessage, initialVoice, shouldAutoAdd, voiceStep } from '/shared/voice-machine.js';
 
-  (() => {
+  // ------------------------------------------------------------------
+  // Helpers
+  // ------------------------------------------------------------------
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd', everyday: 'mbw.everyday', outbox: 'mbw.outbox.v1' };
+  const VIEWS = ['day', 'week', 'month'];
 
-    // ------------------------------------------------------------------
-    // Constants
-    // ------------------------------------------------------------------
-    const API = '/api';
-    const USERS = ['Husband', 'Wife'];
-    const USER_META = {
-      Husband: { emoji: '👨', color: '#257de0' },
-      Wife: { emoji: '👩', color: '#f47230' },
+  function storageGet(key, fallback = null) {
+    try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+  }
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* private mode: keep working without persistence */ }
+  }
+  function newClientId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  const plainRupees = (paise) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
+  const shortCat = (c) => (CATEGORY_META[c] ? CATEGORY_META[c].short : c);
+  const catEmoji = (c) => (CATEGORY_META[c] ? CATEGORY_META[c].emoji : '📦');
+  const personDisc = (name, size = 'size-8 text-xl') => {
+    const meta = USER_META[name] || { initial: '?', color: '#94a3b8', ink: '#ffffff' };
+    return `<span role="img" aria-label="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full flex items-center justify-center font-bold" style="background:${meta.color};color:${meta.ink}">${meta.initial}</span>`;
+  };
+  const roundRupee = (p) => Math.round(p / 100) * 100;
+
+  // ------------------------------------------------------------------
+  // State: the one place app data lives
+  // ------------------------------------------------------------------
+  const storedProfile = storageGet(STORAGE.user);
+  const storedView = storageGet(STORAGE.view);
+  const state = {
+    profile: USERS.includes(storedProfile) ? storedProfile : null,
+    settings: { autoAdd: storageGet(STORAGE.autoAdd) === '1' },
+    ui: {
+      view: VIEWS.includes(storedView) ? storedView : 'day',
+      anchor: istToday(),
+      filter: { category: null, user: null, date: null, unverified: false },
+      everydayOnly: storageGet(STORAGE.everyday) === '1',
+      chartTab: 'category',
+      sheetId: null,
+      trayId: null,
+      micMode: 'voice',
+    },
+    data: {
+      key: null, loadedKey: null, status: 'idle', range: null, compare: null, expenses: [], previous: null,
+      today: null, fetchedAt: 0, error: null,
+    },
+    draft: null,
+    voice: initialVoice(),
+    outbox: [],
+    net: { seq: 0, epoch: 0, writes: 0, controller: null },
+    charts: { category: null, trend: null },
+  };
+
+  function emptyDraft() {
+    return {
+      clientId: newClientId(), text: '',
+      amountPaise: null, amountManual: false,
+      category: null, categoryManual: false,
+      date: null, dateManual: false,
+      description: null, descriptionManual: false,
+      spentBy: null, confirmLarge: false, resolved: null,
     };
-    // Fixed colour per category (colour follows the category, never its rank).
-    const CATEGORY_META = {
-      'Groceries':         { emoji: '🛒', color: '#257de0' },
-      'Dining Out':        { emoji: '🍽️', color: '#f47230' },
-      'Transport & Fuel':  { emoji: '⛽', color: '#00b894' },
-      'Bills & Utilities': { emoji: '💡', color: '#f2a600' },
-      'Shopping':          { emoji: '🛍️', color: '#ee7fac' },
-      'Health & Medical':  { emoji: '💊', color: '#008a17' },
-      'Entertainment':     { emoji: '🎬', color: '#6a4ce2' },
-      'Home & Rent':       { emoji: '🏠', color: '#ec4647' },
-      'Other':             { emoji: '📦', color: '#8c8c8c' },
-    };
-    const CATEGORIES = Object.keys(CATEGORY_META);
-    const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd' };
+  }
+  state.draft = emptyDraft();
 
-    const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 });
-    const moneyCompact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 });
-    const fmt = (n) => money.format(Math.round(n * 100) / 100);
+  // ------------------------------------------------------------------
+  // Toast and banner
+  // ------------------------------------------------------------------
+  let toastTimer = null;
+  function showToast(message, { action, onAction } = {}) {
+    const el = $('#toast');
+    const btn = $('#toast-action');
+    $('#toast-text').textContent = message;
+    btn.hidden = !action;
+    btn.textContent = action || '';
+    btn.onclick = action ? () => { hideToast(); onAction(); } : null;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, action ? 6000 : 3000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('#toast').hidden = true;
+    $('#toast-action').onclick = null;
+  }
 
-    // ------------------------------------------------------------------
-    // Small helpers
-    // ------------------------------------------------------------------
-    const $ = (sel) => document.querySelector(sel);
-    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
-    const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function showBanner(text, { reload = false } = {}) {
+    $('#banner-text').textContent = text;
+    $('#banner-action').hidden = !reload;
+    $('#banner').hidden = false;
+  }
 
-    function storageGet(key, fallback) {
-      try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+  // ------------------------------------------------------------------
+  // Requests
+  // ------------------------------------------------------------------
+  class ApiError extends Error {
+    constructor(kind, message, { status = 0, code = null, data = null } = {}) {
+      super(message);
+      this.kind = kind;
+      this.status = status;
+      this.code = code;
+      this.data = data;
     }
-    function storageSet(key, value) {
-      try { localStorage.setItem(key, value); } catch { /* private mode: keep working without persistence */ }
+    get retriable() {
+      return ['offline', 'timeout', 'network', 'auth'].includes(this.kind) || (this.kind === 'http' && this.status >= 500);
     }
+  }
 
-    // Dates are handled as local YYYY-MM-DD strings to avoid UTC off-by-one errors.
-    function toDateStr(d) {
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  async function api(path, { method = 'GET', body, timeoutMs, signal } = {}) {
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs ?? (method === 'GET' ? 10000 : 12000));
+    const onAbort = () => ctrl.abort();
+    if (signal) {
+      if (signal.aborted) ctrl.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
     }
-    function fromDateStr(s) {
-      const [y, m, d] = s.split('-').map(Number);
-      return new Date(y, m - 1, d);
-    }
-    function todayStr() { return toDateStr(new Date()); }
-    function addDays(s, n) {
-      const d = fromDateStr(s);
-      d.setDate(d.getDate() + n);
-      return toDateStr(d);
-    }
-    function addMonths(s, n) {
-      const d = fromDateStr(s);
-      const day = d.getDate();
-      const target = new Date(d.getFullYear(), d.getMonth() + n, 1);
-      const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-      target.setDate(Math.min(day, lastDay));
-      return toDateStr(target);
-    }
-
-    /** Day: that date. Week: Monday to Sunday containing it. Month: 1st to last day. */
-    function rangeFor(view, dateStr) {
-      const d = fromDateStr(dateStr);
-      if (view === 'week') {
-        const mondayOffset = (d.getDay() + 6) % 7;
-        const start = addDays(dateStr, -mondayOffset);
-        return { start, end: addDays(start, 6) };
-      }
-      if (view === 'month') {
-        const start = new Date(d.getFullYear(), d.getMonth(), 1);
-        const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-        return { start: toDateStr(start), end: toDateStr(end) };
-      }
-      return { start: dateStr, end: dateStr };
-    }
-    function daysInRange(start, end) {
-      const days = [];
-      for (let s = start; s <= end; s = addDays(s, 1)) days.push(s);
-      return days;
-    }
-
-    const longDate = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    const shortDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
-    const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' });
-    const weekdayShort = new Intl.DateTimeFormat('en-IN', { weekday: 'short' });
-    const dayHeading = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
-
-    function friendlyDay(s) {
-      const t = todayStr();
-      if (s === t) return 'Today';
-      if (s === addDays(t, -1)) return 'Yesterday';
-      return dayHeading.format(fromDateStr(s));
-    }
-
-    let toastTimer = null;
-    function toast(message) {
-      const el = $('#toast');
-      el.textContent = message;
-      el.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
-    }
-
-    function showBanner(text) {
-      $('#banner-text').textContent = text;
-      $('#banner').hidden = false;
-    }
-
-    class ApiError extends Error {}
-
-    /**
-     * Call the API. Redirects are not followed: if the Cloudflare Access session has expired,
-     * the API answers with a redirect to the login page, which we surface as a banner.
-     */
-    async function api(path, { method = 'GET', body } = {}) {
-      let res;
-      try {
-        res = await fetch(API + path, {
-          method,
-          headers: body ? { 'Content-Type': 'application/json' } : {},
-          body: body ? JSON.stringify(body) : undefined,
-          credentials: 'same-origin',
-          redirect: 'manual',
-          cache: 'no-store',
-        });
-      } catch {
-        throw new ApiError(navigator.onLine ? 'Could not reach the server. Please try again.' : 'You are offline. Connect to the internet and try again.');
-      }
-      if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
-        showBanner('Your sign-in has expired.');
-        throw new ApiError('Please sign in again (tap Reload above).');
-      }
-      const type = res.headers.get('Content-Type') || '';
-      const data = type.includes('application/json') ? await res.json() : null;
-      if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`);
-      if (!data) throw new ApiError('Unexpected response from server.');
-      return data;
-    }
-
-    // ------------------------------------------------------------------
-    // State
-    // ------------------------------------------------------------------
-    const state = {
-      profile: USERS.includes(storageGet(STORAGE.user, '')) ? storageGet(STORAGE.user, '') : null,
-      spentBy: null,
-      view: ['day', 'week', 'month'].includes(storageGet(STORAGE.view, '')) ? storageGet(STORAGE.view, '') : 'day',
-      exploreDate: todayStr(),
-      expenses: [],
-      range: null,
-      loadSeq: 0,
-      editing: null,
-      charts: { category: null, trend: null },
-    };
-
-    // ------------------------------------------------------------------
-    // Profile switcher (top bar) and "Spent by" toggle in the add form
-    // ------------------------------------------------------------------
-    function renderPills() {
-      $$('.profile-pill').forEach((b) => {
-        const on = b.dataset.profile === state.profile;
-        b.setAttribute('aria-checked', String(on));
-        b.classList.toggle('bg-white', on);
-        b.classList.toggle('text-slate-900', on);
-        b.classList.toggle('text-slate-300', !on);
+    let res;
+    let data = null;
+    try {
+      res = await fetch(`/api${path}`, {
+        method,
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        credentials: 'same-origin',
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: ctrl.signal,
       });
-      $$('.for-pill').forEach((b) => {
-        const on = b.dataset.for === state.spentBy;
-        b.setAttribute('aria-checked', String(on));
-        b.classList.toggle('bg-white', on);
-        b.classList.toggle('shadow-sm', on);
-        b.classList.toggle('text-slate-900', on);
-        b.classList.toggle('text-slate-500', !on);
-      });
+      if ((res.headers.get('Content-Type') || '').includes('application/json')) data = await res.json();
+    } catch {
+      if (signal && signal.aborted) throw new ApiError('aborted', 'Cancelled.');
+      if (timedOut) throw new ApiError('timeout', 'The server took too long to answer.');
+      if (!navigator.onLine) throw new ApiError('offline', 'You are offline.');
+      throw new ApiError('network', 'Could not reach the server.');
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
     }
-
-    function setProfile(user) {
-      state.profile = user;
-      state.spentBy = user;
-      storageSet(STORAGE.user, user);
-      renderPills();
+    if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+      showBanner('Your sign-in has expired.', { reload: true });
+      throw new ApiError('auth', 'Please sign in again.');
     }
-
-    $$('.profile-pill').forEach((b) => b.addEventListener('click', () => {
-      setProfile(b.dataset.profile);
-      toast(`This phone now logs for ${b.dataset.profile} by default`);
-    }));
-    $$('.for-pill').forEach((b) => b.addEventListener('click', () => {
-      state.spentBy = b.dataset.for;
-      renderPills();
-    }));
-    $$('[data-welcome]').forEach((b) => b.addEventListener('click', () => {
-      setProfile(b.dataset.welcome);
-      $('#welcome').hidden = true;
-    }));
-
-    // ------------------------------------------------------------------
-    // Date fields: always shown as dd/mm/yyyy, whatever the phone's locale
-    // ------------------------------------------------------------------
-    function formatDdMmYyyy(s) {
-      if (!s) return '';
-      const [y, m, d] = s.split('-');
-      return `${d}/${m}/${y}`;
+    if (!res.ok) {
+      throw new ApiError('http', (data && data.error) || `Request failed (${res.status}).`, { status: res.status, code: data && data.code, data });
     }
-    function syncDateLabel(input) {
-      const label = document.querySelector(`[data-date-label="${input.id}"]`);
-      if (!label) return;
-      label.textContent = input.value ? formatDdMmYyyy(input.value) : 'dd/mm/yyyy';
-    }
-    function relativeDay(v) {
-      if (v === todayStr()) return 'Today';
-      if (v === addDays(todayStr(), -1)) return 'Yesterday';
-      return '';
-    }
-    function setDate(input, value) {
-      input.value = value;
-      syncDateLabel(input);
-    }
-    $$('.date-field input[type="date"]').forEach((input) => {
-      input.addEventListener('input', () => syncDateLabel(input));
-      input.addEventListener('change', () => syncDateLabel(input));
-      // Desktop browsers only open the calendar from the icon; open it from anywhere in the field.
-      input.addEventListener('click', () => {
-        if (typeof input.showPicker === 'function') {
-          try { input.showPicker(); } catch { /* not allowed here; the native control still works */ }
-        }
-      });
-    });
+    if (!data) throw new ApiError('http', 'Unexpected response from the server.', { status: res.status });
+    // Flush after the caller has used this reply. A report must apply before the flush's write
+    // bumps the epoch, or a failing flush would discard every report and reload in a loop.
+    if (state.outbox.some((i) => i.status === 'queued')) setTimeout(flushOutbox, 0);
+    return { status: res.status, data };
+  }
 
-    // ------------------------------------------------------------------
-    // Add form: the note is parsed live and fills Amount, Category and Date.
-    // A field you edit yourself stops following the note until the form resets.
-    // ------------------------------------------------------------------
-    const quickText = $('#quick-text');
-    const addDate = $('#add-date');
-    const addAmount = $('#add-amount');
-    const addCategory = $('#add-category');
-
-    for (const c of CATEGORIES) {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = `${CATEGORY_META[c].emoji} ${c}`;
-      addCategory.appendChild(opt);
-    }
-
-    const entry = { amountManual: false, categoryManual: false, dateManual: false };
-    let lastParse = null;
-    let lastParsedText = '';
-    let parseTimer = null;
-    let parseSeq = 0;
-
-    function stateBadge(el, mode, field) {
-      if (mode === 'auto') {
-        el.innerHTML = '<span class="text-amber-600">✨ from note</span>';
-      } else if (mode === 'manual') {
-        el.innerHTML = `<button type="button" data-reset="${field}" class="text-sky-700 underline">↺ use note</button>`;
-      } else {
-        el.innerHTML = '';
+  /** Every write runs inside this wrapper, so an overlapping read can tell its reply is stale. */
+  async function write(fn) {
+    state.net.epoch += 1;
+    state.net.writes += 1;
+    try {
+      return await fn();
+    } finally {
+      state.net.writes -= 1;
+      state.net.epoch += 1;
+      if (state.net.writes === 0 && reloadAfterWrites) {
+        reloadAfterWrites = false;
+        setTimeout(loadReport, 400);
       }
     }
+  }
+  let reloadAfterWrites = false;
 
-    function renderEntryState() {
-      const text = quickText.value.trim();
-      const noteHasDate = Boolean(lastParse && lastParse.date_offset_days);
-      stateBadge($('#amount-state'), entry.amountManual ? (text ? 'manual' : '') : (addAmount.value ? 'auto' : ''), 'amount');
-      stateBadge($('#category-state'), entry.categoryManual ? (text ? 'manual' : '') : (addCategory.value ? 'auto' : ''), 'category');
-      const dateMode = entry.dateManual ? (noteHasDate ? 'manual' : '') : (noteHasDate ? 'auto' : '');
-      stateBadge($('#date-state'), dateMode, 'date');
-      if (!dateMode) $('#date-state').textContent = relativeDay(addDate.value);
-
-      const summary = $('#entry-summary');
-      if (!text || !lastParse) { summary.textContent = ''; return; }
-      const parts = [];
-      if (lastParse.description) parts.push(`Saved as “${lastParse.description}”`);
-      if (!lastParse.amount && !entry.amountManual) parts.push('no amount found in the note, so enter it above');
-      summary.textContent = parts.join(' · ');
+  // ------------------------------------------------------------------
+  // Loading: the only function that fetches rows
+  // ------------------------------------------------------------------
+  async function loadReport() {
+    const { ui, data, net } = state;
+    const range = rangeFor(ui.view, ui.anchor);
+    const today = istToday();
+    const compare = comparisonRange(ui.view, range, today);
+    const key = `${ui.view}:${range.start}:${range.end}`;
+    if (key !== data.key) {
+      data.key = key;
+      ui.filter = { category: null, user: null, date: null, unverified: false };
+      ui.trayId = null;
     }
+    data.status = 'loading';
+    data.range = range;
+    data.compare = compare;
+    render();
 
-    function applyParse(result) {
-      lastParse = result;
-      if (!entry.amountManual) addAmount.value = result && result.amount ? String(result.amount) : '';
-      if (!entry.categoryManual) addCategory.value = result && (result.amount || result.description) ? result.category : '';
-      if (!entry.dateManual) setDate(addDate, (result && result.expense_date) || todayStr());
-      renderEntryState();
+    if (net.controller) net.controller.abort();
+    const controller = new AbortController();
+    net.controller = controller;
+    const seq = ++net.seq;
+    const epoch = net.epoch;
+
+    const q = new URLSearchParams({ start: range.start, end: range.end });
+    if (compare) {
+      q.set('cmp_start', compare.start);
+      q.set('cmp_end', compare.end);
+      if (compare.cut) q.set('cmp_cut', compare.cut);
     }
-
-    async function parseNow(text) {
-      const seq = ++parseSeq;
-      const result = await api('/parse', { method: 'POST', body: { text, today: todayStr() } });
-      if (seq !== parseSeq) return;
-      lastParsedText = text;
-      applyParse(result);
-    }
-
-    function updatePreview() {
-      clearTimeout(parseTimer);
-      const text = quickText.value.trim();
-      if (!text) {
-        parseSeq += 1;
-        lastParsedText = '';
-        applyParse(null);
+    try {
+      const { data: reply } = await api(`/report?${q}`, { signal: controller.signal, timeoutMs: 10000 });
+      if (seq !== net.seq) return;
+      if (epoch !== net.epoch || net.writes > 0) {
+        // A write overlapped this read: its reply may not hold the change. Read again once writes settle.
+        if (net.writes > 0) reloadAfterWrites = true;
+        else setTimeout(loadReport, 400);
         return;
       }
-      parseTimer = setTimeout(() => { parseNow(text).catch(() => { /* best-effort; submit reports errors */ }); }, 250);
+      data.expenses = reply.expenses;
+      data.previous = reply.previous;
+      data.today = today;
+      data.loadedKey = key;
+      data.status = 'ready';
+      data.error = null;
+      data.fetchedAt = Date.now();
+      const ids = new Set(reply.expenses.map((e) => e.client_id).filter(Boolean));
+      if (state.outbox.some((i) => ids.has(i.client_id) && i.status !== 'sending')) {
+        state.outbox = state.outbox.filter((i) => !ids.has(i.client_id) || i.status === 'sending');
+        persistOutbox();
+      }
+      render();
+    } catch (err) {
+      if (seq !== net.seq) return;
+      data.status = 'error';
+      data.error = err.message;
+      render();
     }
+  }
 
-    quickText.addEventListener('input', updatePreview);
-    addAmount.addEventListener('input', () => {
-      entry.amountManual = addAmount.value !== '';
-      renderEntryState();
-    });
-    addCategory.addEventListener('change', () => {
-      entry.categoryManual = addCategory.value !== '';
-      renderEntryState();
-    });
-    addDate.addEventListener('change', () => {
-      entry.dateManual = true;
-      renderEntryState();
-    });
-    $('#add-form').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-reset]');
-      if (!btn) return;
-      entry[`${btn.dataset.reset}Manual`] = false;
-      applyParse(lastParse);
-    });
+  // ------------------------------------------------------------------
+  // Derived values
+  // ------------------------------------------------------------------
+  function outboxRow(item) {
+    return {
+      id: null,
+      client_id: item.client_id,
+      user_name: item.fields.user_name,
+      description: item.fields.description,
+      amount_paise: item.fields.amount_paise,
+      category: item.fields.category,
+      is_auto_categorized: Boolean(item.fields.is_auto_categorized),
+      expense_date: item.fields.expense_date,
+      raw_text: item.fields.raw_text,
+      outbox: item,
+    };
+  }
 
-    function resetAddForm() {
-      quickText.value = '';
-      entry.amountManual = false;
-      entry.categoryManual = false;
-      entry.dateManual = false;
-      lastParsedText = '';
-      parseSeq += 1;
-      clearTimeout(parseTimer);
-      applyParse(null);
-      state.spentBy = state.profile;
-      renderPills();
+  function derived() {
+    const { data, ui } = state;
+    const hasData = data.loadedKey !== null && data.loadedKey === data.key;
+    const inRange = (d) => data.range && d >= data.range.start && d <= data.range.end;
+    const rows = [...data.expenses, ...state.outbox.map(outboxRow).filter((r) => inRange(r.expense_date))];
+    rows.sort((a, b) => {
+      if (a.expense_date !== b.expense_date) return a.expense_date < b.expense_date ? 1 : -1;
+      if (!a.id !== !b.id) return a.id ? 1 : -1;
+      return (b.id || 0) - (a.id || 0);
+    });
+    const leaveOutFixed = ui.everydayOnly && ui.view !== 'day';
+    const kpiRows = leaveOutFixed ? rows.filter((r) => !FIXED_CATEGORIES.includes(r.category)) : rows;
+    const f = ui.filter;
+    const listRows = rows.filter((r) => (!f.category || r.category === f.category)
+      && (!f.user || r.user_name === f.user)
+      && (!f.date || r.expense_date === f.date)
+      && (!f.unverified || r.is_auto_categorized));
+    return { hasData, rows, kpiRows, summary: summarize(kpiRows), listRows, leaveOutFixed };
+  }
+
+  // ------------------------------------------------------------------
+  // Drawing: runs after every state change, in a fixed order
+  // ------------------------------------------------------------------
+  function step(name, blockSelector, fn) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`render ${name}`, err);
+      if (blockSelector) $(blockSelector).hidden = true;
     }
+  }
 
-    let submitting = false;
-    async function submitExpense() {
-      if (submitting) return;
-      submitting = true;
-      $('#add-btn').disabled = true;
-      try {
-        const text = quickText.value.trim();
-        // Make sure the fields reflect the latest note before saving.
-        if (text && text !== lastParsedText) {
-          clearTimeout(parseTimer);
-          await parseNow(text);
-        }
-        if (!text && !addAmount.value) {
-          toast('Type or say something like "Swiggy dinner 480"');
-          quickText.focus();
-          return;
-        }
-        const amount = Number(addAmount.value);
-        if (!(amount > 0)) {
-          toast('Enter the amount');
-          addAmount.focus();
-          return;
-        }
-        const body = {
-          user_name: state.spentBy || state.profile || 'Husband',
-          today: todayStr(),
-          amount,
-          expense_date: addDate.value || todayStr(),
-        };
-        if (text) body.text = text;
-        // Only a category you picked is sent; otherwise the server auto-categorizes (✨).
-        if (entry.categoryManual && addCategory.value) body.category = addCategory.value;
+  function render() {
+    const d = derived();
+    step('period', '#period-bar', drawPeriodBar);
+    let showData = false;
+    step('screen', null, () => { showData = drawScreenState(d); });
+    if (!showData) {
+      $('#kpis').hidden = true;
+      $('#charts').hidden = true;
+      $('#list-section').hidden = true;
+      step('outbox', '#sync-chip', drawSyncChip);
+      return;
+    }
+    step('kpis', '#kpis', () => drawKpis(d));
+    step('charts', '#charts', () => drawCharts(d));
+    step('list', '#list-section', () => drawList(d));
+    step('outbox', '#sync-chip', drawSyncChip);
+  }
 
-        const { expense } = await api('/expenses', { method: 'POST', body });
-        const auto = expense.is_auto_categorized ? ' ✨' : '';
-        toast(`Added ${fmt(expense.amount)} · ${expense.category}${auto}${expense.expense_date !== todayStr() ? ` · ${friendlyDay(expense.expense_date)}` : ''}`);
-        resetAddForm();
-        if (state.range && expense.expense_date >= state.range.start && expense.expense_date <= state.range.end) {
-          state.expenses = [expense, ...state.expenses];
-          sortExpenses();
-          renderExplorer();
+  function drawPeriodBar() {
+    const { ui } = state;
+    const today = istToday();
+    const range = rangeFor(ui.view, ui.anchor);
+    $$('.view-tab').forEach((b) => {
+      const on = b.dataset.view === ui.view;
+      b.setAttribute('aria-selected', String(on));
+      b.classList.toggle('bg-slate-800', on);
+      b.classList.toggle('text-white', on);
+    });
+    let label;
+    if (ui.view === 'day') {
+      const a = ui.anchor;
+      if (a === today) label = 'Today';
+      else if (a === addDays(today, -1)) label = 'Yesterday';
+      else label = a.slice(0, 4) === today.slice(0, 4) ? formatDate(a, 'day') : formatDate(a, 'ddmmyyyy');
+    } else if (ui.view === 'week') {
+      label = `${formatDate(range.start, 'short')} to ${formatDate(range.end, 'short')}`;
+    } else {
+      label = formatDate(range.start, 'month');
+    }
+    $('#period-label').textContent = label;
+    const explore = $('#explore-date');
+    explore.min = LIMITS.MIN_DATE;
+    explore.value = ui.anchor;
+    $('#today-btn').hidden = today >= range.start && today <= range.end;
+  }
+
+  /** Returns true when data is drawn below. */
+  function drawScreenState(d) {
+    const { data } = state;
+    const strip = $('#load-strip');
+    const screen = $('#screen-state');
+    $('#load-progress').hidden = !(d.hasData && data.status === 'loading');
+    const refreshFailed = d.hasData && data.status === 'error';
+    $('#refresh-failed').hidden = !refreshFailed;
+    if (refreshFailed) {
+      $('#refresh-failed-text').textContent = `Couldn't refresh. Showing ${istTimestamp(new Date(data.fetchedAt).toISOString()).slice(-5)}.`;
+    }
+    strip.hidden = $('#load-progress').hidden && $('#refresh-failed').hidden;
+    if (d.hasData) {
+      screen.hidden = true;
+      return true;
+    }
+    screen.hidden = false;
+    $('#skeleton').hidden = data.status === 'error';
+    $('#load-error').hidden = data.status !== 'error';
+    $('#load-error-text').textContent = data.error || '';
+    return false;
+  }
+
+  function drawKpis(d) {
+    const { data, ui } = state;
+    const s = d.summary;
+    $('#kpis').hidden = false;
+    $('#kpi-title').textContent = d.leaveOutFixed ? 'Everyday spend' : 'Total spend';
+    $('#kpi-total').textContent = formatMoney(s.total_paise);
+    $('#kpi-count').textContent = s.count === 1 ? '1 expense' : `${s.count} expenses`;
+
+    // Comparison line (R1)
+    const delta = $('#kpi-delta');
+    const compare = data.compare;
+    let deltaText = '';
+    let deltaClass = 'text-slate-300';
+    if (data.previous && compare) {
+      const base = compare.cut && data.previous.to_date ? data.previous.to_date.summary : data.previous.summary;
+      const prev = base.total_paise - (d.leaveOutFixed ? base.fixed_paise : 0);
+      const cur = s.total_paise;
+      if (cur > 0 || prev > 0) {
+        let label;
+        if (compare.cut) {
+          label = compare.cut === compare.start
+            ? formatDate(compare.start, 'short')
+            : `${formatDate(compare.start, 'short')} to ${formatDate(compare.cut, 'short')}`;
+        }
+        else if (ui.view === 'day') label = compare.start === addDays(istToday(), -1) ? 'yesterday' : formatDate(compare.start, 'short');
+        else if (ui.view === 'week') label = 'the week before';
+        else label = formatDate(compare.start, 'month');
+        const diff = cur - prev;
+        if (diff === 0) {
+          deltaText = `Same as ${label}`;
         } else {
-          // Jump the explorer to the day that was just logged so it is visible.
-          state.exploreDate = expense.expense_date;
-          loadExplorer();
+          const pct = prev > 0 ? ` (${Math.round((Math.abs(diff) / prev) * 100)}%)` : '';
+          deltaText = diff > 0 ? `▲ ${formatMoney(diff)} more${pct} than ${label}` : `▼ ${formatMoney(-diff)} less${pct} than ${label}`;
+          deltaClass = diff > 0 ? 'text-rose-300' : 'text-emerald-300';
         }
-      } catch (err) {
-        toast(err.message);
-      } finally {
-        submitting = false;
-        $('#add-btn').disabled = false;
       }
     }
+    delta.textContent = deltaText;
+    delta.hidden = !deltaText;
+    delta.className = `mt-1 text-sm tabular ${deltaClass}`;
 
-    $('#add-form').addEventListener('submit', (e) => { e.preventDefault(); submitExpense(); });
+    // Burn rate and pace (R2)
+    const days = diffDays(data.range.start, data.range.end) + 1;
+    const elapsed = elapsedDays(data.range, data.today || istToday());
+    const multiDay = ui.view !== 'day';
+    const showBurn = multiDay && elapsed >= 1;
+    const inProgress = elapsed > 0 && elapsed < days;
+    const showPace = multiDay && inProgress && elapsed >= (ui.view === 'week' ? 3 : 5);
+    $('#kpi-burn').textContent = showBurn ? `${formatMoney(roundRupee(s.total_paise / elapsed))} a day` : '';
+    $('#kpi-burn').hidden = !showBurn;
+    if (showPace) {
+      const fixed = s.fixed_paise;
+      const pace = fixed + roundRupee(((s.total_paise - fixed) / elapsed) * days);
+      $('#kpi-pace').textContent = `on pace for ${formatMoney(pace)}`;
+    }
+    $('#kpi-pace').hidden = !showPace;
+    $('#kpi-dot').hidden = !(showBurn && showPace);
+    $('#kpi-rate').hidden = !showBurn && !showPace;
 
-    // ------------------------------------------------------------------
-    // Voice dictation (Web Speech API)
-    // ------------------------------------------------------------------
-    const autoAdd = $('#auto-add');
-    autoAdd.checked = storageGet(STORAGE.autoAdd, '0') === '1';
-    autoAdd.addEventListener('change', () => storageSet(STORAGE.autoAdd, autoAdd.checked ? '1' : '0'));
+    // Split by person
+    const total = s.total_paise;
+    const share = total > 0 ? s.by_user.Husband / total : 0;
+    const hPct = Math.round(share * 100);
+    $('#split-bar').hidden = total <= 0;
+    $('#split-husband').style.width = `${share * 100}%`;
+    $('#split-wife').style.width = `${(1 - share) * 100}%`;
+    $('#split-bar').setAttribute('aria-label', `Husband ${hPct}%, Wife ${100 - hPct}%`);
+    $('#kpi-husband').textContent = formatMoney(s.by_user.Husband || 0);
+    $('#kpi-wife').textContent = formatMoney(s.by_user.Wife || 0);
+    $('#kpi-husband-share').textContent = total > 0 ? `${hPct}%` : '';
+    $('#kpi-wife-share').textContent = total > 0 ? `${100 - hPct}%` : '';
+    $$('.person-card').forEach((card) => {
+      const on = state.ui.filter.user === card.dataset.person;
+      card.setAttribute('aria-pressed', String(on));
+      card.classList.toggle('ring-2', on);
+      card.classList.toggle('ring-slate-800', on);
+    });
+  }
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const micBtn = $('#mic-btn');
-    const micStatus = $('#mic-status');
-    const MAX_LISTEN_MS = 90000; // safety cap so the mic never stays on indefinitely
-    const LISTENING_HINT = 'Listening… say "full stop", "comma" or "hyphen" for punctuation, and "done" or "end note" to finish.';
-    let recognition = null;
-    let listening = false;
-    // Dictation keeps going across pauses: each recognition session adds a chunk, and a new
-    // session starts automatically until the user says "done"/"end note", taps the mic,
-    // or stays silent.
-    let dictated = '';
-    let sessionFinal = '';
-    let stopRequested = false;
-    let lastError = null;
-    let listenStartedAt = 0;
+  // ------------------------------------------------------------------
+  // Charts (Week and Month)
+  // ------------------------------------------------------------------
+  const chartState = { cats: [], summary: null, days: [], selectedCategoryIndex: null, selectedDayIndex: null };
+  const dim = (hex, index, selected) => (selected === null || selected === index ? hex : `${hex}59`);
+  const LEGEND = {
+    position: 'top', align: 'end', onClick: () => {},
+    labels: { color: '#666666', boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3 },
+  };
 
-    function setListening(on) {
-      listening = on;
-      micBtn.classList.toggle('mic-listening', on);
-      micBtn.classList.toggle('bg-rose-600', !on);
-      micBtn.classList.toggle('bg-rose-700', on);
-      micBtn.setAttribute('aria-pressed', String(on));
-      micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Speak your expense');
+  const barTotals = {
+    id: 'barTotals',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      const { cats, summary } = chartState;
+      if (!summary) return;
+      ctx.save();
+      ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.textBaseline = 'middle';
+      cats.forEach((c, i) => {
+        let x = null;
+        let y = null;
+        chart.data.datasets.forEach((ds, di) => {
+          const el = chart.getDatasetMeta(di).data[i];
+          if (el && ds.data[i] !== null && (x === null || el.x > x)) { x = el.x; y = el.y; }
+        });
+        if (x !== null) ctx.fillText(formatMoney(summary.by_category[c].total_paise), x + 6, y);
+      });
+      ctx.restore();
+    },
+  };
+
+  function toggleFilter(key, value) {
+    state.ui.filter[key] = state.ui.filter[key] === value ? null : value;
+    render();
+    $('#list-section').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function drawCharts(d) {
+    const { ui } = state;
+    const box = $('#charts');
+    const show = ui.view !== 'day' && d.rows.length > 0 && typeof window.Chart !== 'undefined';
+    box.hidden = !show;
+    if (!show) return;
+    $$('.chart-tab').forEach((b) => {
+      const on = b.dataset.chart === ui.chartTab;
+      b.setAttribute('aria-selected', String(on));
+      b.classList.toggle('bg-slate-800', on);
+      b.classList.toggle('text-white', on);
+    });
+    const toggle = $('#everyday-toggle');
+    toggle.hidden = !(summarize(d.rows).fixed_paise > 0 || ui.everydayOnly);
+    toggle.setAttribute('aria-pressed', String(ui.everydayOnly));
+    toggle.classList.toggle('bg-slate-800', ui.everydayOnly);
+    toggle.classList.toggle('text-white', ui.everydayOnly);
+
+    const categoryBox = $('#category-chart-box');
+    const trendBox = $('#trend-chart-box');
+    const wasHidden = ui.chartTab === 'category' ? categoryBox.hidden : trendBox.hidden;
+    categoryBox.hidden = ui.chartTab !== 'category';
+    trendBox.hidden = ui.chartTab !== 'trend';
+    if (ui.chartTab === 'category') drawCategoryChart(d, wasHidden);
+    else drawTrendChart(d, wasHidden);
+  }
+
+  function drawCategoryChart(d, wasHidden) {
+    const summary = d.summary;
+    const cats = Object.keys(summary.by_category).sort((a, b) => summary.by_category[b].total_paise - summary.by_category[a].total_paise);
+    chartState.cats = cats;
+    chartState.summary = summary;
+    chartState.selectedCategoryIndex = state.ui.filter.category ? (cats.indexOf(state.ui.filter.category) >= 0 ? cats.indexOf(state.ui.filter.category) : null) : null;
+    $('#category-chart-box').style.height = `${cats.length * 34 + 56}px`;
+    const labels = cats.map((c) => `${catEmoji(c)} ${shortCat(c)}`);
+    const datasets = USERS.map((u) => cats.map((c) => (summary.by_category[c][u] || 0) / 100 || null));
+    const canvas = $('#category-chart');
+    canvas.setAttribute('aria-label', cats.length
+      ? `Spending by category. ${cats.map((c) => `${shortCat(c)} ${formatMoney(summary.by_category[c].total_paise)}`).join(', ')}.`
+      : 'Spending by category. Nothing logged.');
+    let chart = state.charts.category;
+    if (!chart) {
+      chart = new window.Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: USERS.map((u, k) => ({
+            label: u,
+            data: datasets[k],
+            backgroundColor: (ctx) => dim(USER_META[u].color, ctx.dataIndex, chartState.selectedCategoryIndex),
+            stack: 'spend', borderRadius: 4, barThickness: 18,
+            borderColor: '#ffffff', borderWidth: u === 'Husband' ? { right: 2 } : 0,
+          })),
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+          interaction: { mode: 'index', axis: 'y', intersect: false },
+          layout: { padding: { right: 64 } },
+          onClick: (_event, elements) => { if (elements.length) toggleFilter('category', chartState.cats[elements[0].index]); },
+          scales: {
+            x: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' }, border: { display: false },
+              ticks: { color: '#666666', font: { size: 11 }, maxTicksLimit: 4, callback: (v) => formatMoneyCompact(v * 100) } },
+            y: { stacked: true, grid: { display: false }, border: { color: '#c2c2c2' }, ticks: { color: '#334155', font: { size: 12 } } },
+          },
+          plugins: {
+            legend: LEGEND,
+            tooltip: { callbacks: {
+              label: (ctx) => ` ${ctx.dataset.label}: ${formatMoney(Math.round(ctx.parsed.x * 100))}`,
+              footer: (items) => `Total: ${formatMoney(chartState.summary.by_category[chartState.cats[items[0].dataIndex]].total_paise)}`,
+            } },
+          },
+        },
+        plugins: [barTotals],
+      });
+      state.charts.category = chart;
+      return;
+    }
+    if (wasHidden) chart.resize();
+    chart.data.labels = labels;
+    chart.data.datasets.forEach((ds, k) => { ds.data = datasets[k]; });
+    chart.update();
+  }
+
+  function drawTrendChart(d, wasHidden) {
+    const { ui, data } = state;
+    const summary = d.summary;
+    const days = eachDay(data.range.start, data.range.end);
+    chartState.days = days;
+    chartState.summary = summary;
+    chartState.selectedDayIndex = ui.filter.date ? (days.indexOf(ui.filter.date) >= 0 ? days.indexOf(ui.filter.date) : null) : null;
+    const today = data.today || istToday();
+    const labels = days.map((day) => (ui.view === 'week' ? `${formatDate(day, 'weekday')} ${Number(day.slice(8))}` : String(Number(day.slice(8)))));
+    const series = USERS.map((u) => days.map((day) => (day > today ? null : ((summary.by_day[day] || {})[u] || 0) / 100 || null)));
+    const cmpDays = data.compare ? eachDay(data.compare.start, data.compare.end) : [];
+    const previousSeries = days.map((_day, i) => {
+      if (!data.previous) return null;
+      const pd = cmpDays[i];
+      if (pd === undefined) return null;
+      const p = data.previous.summary.by_day[pd];
+      if (!p) return 0;
+      return ((p.Husband || 0) + (p.Wife || 0) - (d.leaveOutFixed ? p.fixed : 0)) / 100;
+    });
+    let best = null;
+    for (const day of days) {
+      const v = summary.by_day[day];
+      const t = v ? (v.Husband || 0) + (v.Wife || 0) : 0;
+      if (t > 0 && (!best || t > best.t)) best = { day, t };
+    }
+    $('#trend-chart').setAttribute('aria-label', best
+      ? `Spending by day. Highest: ${formatDate(best.day, 'short')}, ${formatMoney(best.t)}.`
+      : 'Spending by day. Nothing logged.');
+    let chart = state.charts.trend;
+    if (!chart) {
+      chart = new window.Chart($('#trend-chart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            ...USERS.map((u, k) => ({
+              type: 'bar', label: u,
+              data: series[k],
+              backgroundColor: (ctx) => dim(USER_META[u].color, ctx.dataIndex, chartState.selectedDayIndex),
+              stack: 'spend', borderRadius: 3, order: 2,
+              borderColor: '#ffffff', borderWidth: u === 'Wife' ? { bottom: 2 } : 0,
+            })),
+            { type: 'line', label: 'Previous', data: previousSeries, borderColor: '#8c8c8c', borderWidth: 1.5,
+              borderDash: [4, 4], pointRadius: 0, pointHitRadius: 0, tension: 0, order: 1, spanGaps: false },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+          interaction: { mode: 'index', intersect: false },
+          onClick: (_event, elements) => {
+            if (!elements.length) return;
+            const day = chartState.days[elements[0].index];
+            if (chartState.summary.by_day[day]) toggleFilter('date', day);
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, border: { color: '#c2c2c2' },
+              ticks: { color: '#666666', autoSkip: true, maxRotation: 0, font: { size: 11 } } },
+            y: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' }, border: { display: false },
+              ticks: { color: '#666666', font: { size: 11 }, maxTicksLimit: 5, callback: (v) => formatMoneyCompact(v * 100) } },
+          },
+          plugins: {
+            legend: LEGEND,
+            tooltip: { callbacks: {
+              title: (items) => formatDate(chartState.days[items[0].dataIndex], 'heading'),
+              label: (ctx) => ` ${ctx.dataset.label}: ${formatMoney(Math.round(ctx.parsed.y * 100))}`,
+            } },
+          },
+        },
+      });
+      state.charts.trend = chart;
+      return;
+    }
+    if (wasHidden) chart.resize();
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = series[0];
+    chart.data.datasets[1].data = series[1];
+    chart.data.datasets[2].data = previousSeries;
+    chart.update();
+  }
+
+  // ------------------------------------------------------------------
+  // Filter bar and list
+  // ------------------------------------------------------------------
+  function outboxTag(row) {
+    if (!row.outbox) return '';
+    const s = row.outbox.status;
+    return s === 'rejected' ? 'Needs attention' : s === 'queued' ? 'Waiting to sync' : 'Saving';
+  }
+
+  function trayHtml(row) {
+    return `<div class="tray grid grid-cols-3 gap-2 p-3 bg-slate-50 border-t border-slate-100" role="group" aria-label="Category">${
+      CATEGORIES.map((c) => {
+        const on = c === row.category;
+        return `<button type="button" data-tray-category="${escapeHtml(c)}" aria-pressed="${on}"
+          class="h-12 rounded-xl ${on ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
+      }).join('')}</div>`;
+  }
+
+  function rowHtml(row) {
+    const tag = outboxTag(row);
+    const second = `${escapeHtml(shortCat(row.category))}${row.is_auto_categorized ? ' · ✨ auto' : ''}${tag ? ` · <span class="text-amber-700">${tag}</span>` : ''}`;
+    const pending = row.outbox && row.outbox.status !== 'rejected';
+    const attr = row.id ? `data-expense="${row.id}"` : `data-outbox="${escapeHtml(row.client_id)}"`;
+    const rejected = row.outbox && row.outbox.status === 'rejected';
+    const trailing = rejected
+      ? `<span class="flex items-center gap-1">
+           <button type="button" data-action="outbox-edit" class="h-11 px-2 rounded-lg text-sm font-semibold text-slate-700">Edit</button>
+           <button type="button" data-action="outbox-discard" class="h-11 px-2 rounded-lg text-sm font-semibold text-red-700">Discard</button>
+         </span>`
+      : `<button type="button" data-action="category" ${pending ? 'disabled' : ''} aria-expanded="${state.ui.trayId === row.id && row.id !== null}"
+           aria-label="Category ${escapeHtml(row.category)}${row.is_auto_categorized ? ', set automatically' : ''}. Change"
+           class="size-11 rounded-full flex items-center justify-center text-xl active:bg-slate-100 disabled:opacity-50">
+           <span class="relative">${catEmoji(row.category)}${row.is_auto_categorized ? '<span class="absolute -top-1.5 -right-2 text-xs">✨</span>' : ''}</span>
+         </button>`;
+    return `<li ${attr} class="bg-white">
+      <div class="grid ${rejected ? 'grid-cols-[32px_1fr_auto]' : 'grid-cols-[32px_1fr_44px]'} items-center gap-x-2 pl-3 pr-1 min-h-14">
+        ${personDisc(row.user_name)}
+        <button type="button" data-action="edit" ${pending || rejected ? 'disabled' : ''} class="min-w-0 h-14 flex items-center gap-3 text-left">
+          <span class="min-w-0 flex-1">
+            <span class="block truncate font-medium text-slate-800">${escapeHtml(row.description)}</span>
+            <span class="block truncate text-xs text-slate-500">${second}</span>
+          </span>
+          <span class="shrink-0 tabular font-semibold row-amount">${formatMoney(row.amount_paise)}</span>
+        </button>
+        ${trailing}
+      </div>
+      ${row.id !== null && state.ui.trayId === row.id ? trayHtml(row) : ''}
+    </li>`;
+  }
+
+  function drawList(d) {
+    const { ui, data } = state;
+    $('#list-section').hidden = false;
+    const f = ui.filter;
+
+    // Category filter: every category present in the period.
+    const select = $('#filter-category');
+    const present = CATEGORIES.filter((c) => d.rows.some((r) => r.category === c));
+    for (const r of d.rows) if (!present.includes(r.category)) present.push(r.category);
+    if (f.category && !present.includes(f.category)) present.push(f.category);
+    select.innerHTML = `<option value="">All categories</option>${present.map((c) => `<option value="${escapeHtml(c)}">${catEmoji(c)} ${escapeHtml(c)}</option>`).join('')}`;
+    select.value = f.category || '';
+
+    const unverified = d.rows.filter((r) => r.is_auto_categorized).length;
+    const review = $('#review-chip');
+    review.hidden = unverified === 0 && !f.unverified;
+    review.textContent = `✨ ${unverified} to review`;
+    review.setAttribute('aria-pressed', String(f.unverified));
+    review.classList.toggle('ring-2', f.unverified);
+    review.classList.toggle('ring-amber-500', f.unverified);
+
+    const active = [];
+    if (f.category) active.push(['category', shortCat(f.category)]);
+    if (f.user) active.push(['user', f.user]);
+    if (f.date) active.push(['date', formatDate(f.date, 'short')]);
+    if (f.unverified) active.push(['unverified', '✨ to review']);
+    $('#filter-chips').hidden = active.length === 0;
+    if (active.length) {
+      const total = d.listRows.reduce((sum, r) => sum + r.amount_paise, 0);
+      $('#filter-summary').textContent = `Showing ${d.listRows.length} of ${d.rows.length} · ${formatMoney(total)}`;
+      $('#filter-chip-list').innerHTML = active.map(([key, label]) => `<button type="button" data-clear-filter="${key}"
+        class="filter-chip h-11 shrink-0 px-3 rounded-full bg-slate-200 font-medium">${escapeHtml(label)} ✕</button>`).join('');
     }
 
-    function finishDictation() {
-      setListening(false);
-      const { text } = applyVoiceCommands(dictated);
-      if (text) {
-        quickText.value = text;
-        micStatus.textContent = `Heard: “${text}”`;
-        if (autoAdd.checked) submitExpense();
-        else updatePreview();
-      } else if (micStatus.textContent === LISTENING_HINT) {
-        micStatus.textContent = '';
+    // Review mode keeps the first listed row's tray open (one tap per row).
+    if (f.unverified) {
+      const listedIds = d.listRows.filter((r) => r.id !== null).map((r) => r.id);
+      if (ui.trayId === null || !listedIds.includes(ui.trayId)) ui.trayId = listedIds.length ? listedIds[0] : null;
+    }
+
+    const list = $('#expense-list');
+    if (d.rows.length === 0) {
+      list.innerHTML = '<p class="rounded-xl bg-white border border-slate-200 p-6 text-center text-sm text-slate-500">Nothing logged for this period.</p>';
+      return;
+    }
+    if (d.listRows.length === 0) {
+      list.innerHTML = f.unverified && !f.category && !f.user && !f.date
+        ? '<div class="rounded-xl bg-white border border-slate-200 p-5 text-center space-y-2"><p class="text-sm text-slate-600">All caught up. Every category is confirmed.</p><button type="button" data-clear-filter="all" class="h-11 px-4 rounded-xl border border-slate-300 font-semibold text-sm">Show all</button></div>'
+        : '<div class="rounded-xl bg-white border border-slate-200 p-5 text-center space-y-2"><p class="text-sm text-slate-600">Nothing matches these filters.</p><button type="button" data-clear-filter="all" class="h-11 px-4 rounded-xl border border-slate-300 font-semibold text-sm">Clear</button></div>';
+      return;
+    }
+    const groups = new Map();
+    for (const r of d.listRows) {
+      if (!groups.has(r.expense_date)) groups.set(r.expense_date, []);
+      groups.get(r.expense_date).push(r);
+    }
+    const today = data.today || istToday();
+    list.innerHTML = Array.from(groups, ([date, rows]) => `
+      <section>
+        <div class="flex items-baseline justify-between px-1 pb-1">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">${escapeHtml(friendlyDay(date, today))}</h3>
+          <span class="day-total text-xs font-semibold text-slate-600 tabular">${formatMoney(rows.reduce((s, r) => s + r.amount_paise, 0))}</span>
+        </div>
+        <ul class="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">${rows.map(rowHtml).join('')}</ul>
+      </section>`).join('');
+  }
+
+  function drawSyncChip() {
+    const chip = $('#sync-chip');
+    const rejected = state.outbox.filter((i) => i.status === 'rejected').length;
+    const waiting = state.outbox.filter((i) => i.status === 'queued' || (i.status === 'sending' && i.attempts > 0)).length;
+    chip.hidden = rejected === 0 && waiting === 0;
+    chip.textContent = rejected ? `${rejected} need attention` : `${waiting} waiting`;
+  }
+
+  // ------------------------------------------------------------------
+  // Outbox: creates not yet confirmed by the server
+  // ------------------------------------------------------------------
+  function persistOutbox() {
+    storageSet(STORAGE.outbox, JSON.stringify(state.outbox));
+  }
+  function readOutbox() {
+    try {
+      const items = JSON.parse(storageGet(STORAGE.outbox, '[]'));
+      if (!Array.isArray(items)) return [];
+      return items.filter((i) => i && i.client_id && i.payload && i.fields)
+        .map((i) => ({ ...i, status: i.status === 'sending' ? 'queued' : i.status }));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Puts a server row into the period on screen, or takes it out. Returns true when it is listed. */
+  function applyRow(row) {
+    const list = state.data.expenses;
+    const at = list.findIndex((e) => e.id === row.id);
+    const range = state.data.range;
+    const inRange = range && row.expense_date >= range.start && row.expense_date <= range.end && !row.deleted_at;
+    if (at >= 0) list.splice(at, 1);
+    if (inRange) list.push(row);
+    return Boolean(inRange);
+  }
+  function removeRow(id) {
+    state.data.expenses = state.data.expenses.filter((e) => e.id !== id);
+  }
+
+  /** Sends one queued create. Returns 'saved', 'retry' or 'rejected'. */
+  async function sendCreate(item) {
+    item.status = 'sending';
+    persistOutbox();
+    render();
+    try {
+      const { data } = await write(() => api('/expenses', { method: 'POST', body: item.payload }));
+      state.outbox = state.outbox.filter((i) => i !== item);
+      persistOutbox();
+      const listed = applyRow(data.expense);
+      render();
+      return { result: 'saved', row: data.expense, listed };
+    } catch (err) {
+      item.attempts += 1;
+      item.last_error = err.message;
+      item.status = err.retriable ? 'queued' : 'rejected';
+      persistOutbox();
+      render();
+      return { result: err.retriable ? 'retry' : 'rejected', error: err };
+    }
+  }
+
+  let flushing = false;
+  async function flushOutbox() {
+    if (flushing) return;
+    flushing = true;
+    try {
+      for (;;) {
+        const item = state.outbox.find((i) => i.status === 'queued');
+        if (!item) break;
+        const { result } = await sendCreate(item);
+        if (result === 'retry') break;
       }
+    } finally {
+      flushing = false;
     }
+  }
 
-    function startSession() {
-      sessionFinal = '';
-      lastError = null;
-      try {
-        recognition.start();
-        return true;
-      } catch {
+  // ------------------------------------------------------------------
+  // Draft and preview pill
+  // ------------------------------------------------------------------
+  const quickText = $('#quick-text');
+  let editingChip = null; // 'amount' | 'description' | null
+
+  function draftIsEmpty() {
+    const d = state.draft;
+    return !d.text.trim() && !d.amountManual && !d.categoryManual && !d.dateManual && !d.descriptionManual;
+  }
+
+  function updateDraft() {
+    const d = state.draft;
+    d.text = quickText.value;
+    d.resolved = resolveExpense({
+      text: d.text,
+      amount_paise: d.amountManual ? d.amountPaise : undefined,
+      category: d.categoryManual ? d.category : undefined,
+      expense_date: d.dateManual ? d.date : undefined,
+      description: d.descriptionManual ? d.description : undefined,
+      today: istToday(),
+      confirm_large: d.confirmLarge,
+    });
+    drawPill();
+  }
+
+  let previewTimer = null;
+  let previewDue = 0;
+  function schedulePreview() {
+    const now = Date.now();
+    if (previewTimer) return;
+    const wait = Math.max(0, previewDue - now);
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      previewDue = Date.now() + VOICE.PREVIEW_THROTTLE_MS;
+      updateDraft();
+    }, wait);
+  }
+
+  // #mic-status is the composer's one status line: voice messages and failed save checks.
+  let statusMessage = '';
+  let statusIsError = false;
+  function setStatus(message, { error = false } = {}) {
+    statusMessage = message || '';
+    statusIsError = Boolean(message) && error;
+    drawMic();
+  }
+
+  function setDraftError(message) {
+    if (message) setStatus(message, { error: true });
+    else if (statusIsError) setStatus('');
+  }
+
+  function drawPill() {
+    const d = state.draft;
+    const r = d.resolved;
+    const pill = $('#preview-pill');
+    const empty = draftIsEmpty();
+    pill.hidden = empty;
+    if (empty) {
+      $('#amount-choices').hidden = true;
+      $('#draft-tray').hidden = true;
+      $('#pill-category').setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const f = r.fields;
+    const parsed = r.parsed;
+    const ambiguous = Boolean(parsed && parsed.amount_ambiguous && !d.amountManual);
+    const amountChip = $('#pill-amount');
+    amountChip.textContent = f.amount_paise === null ? '₹ ?' : formatMoney(f.amount_paise);
+    amountChip.classList.toggle('bg-slate-800', !ambiguous);
+    amountChip.classList.toggle('text-white', !ambiguous);
+    amountChip.classList.toggle('bg-amber-400', ambiguous);
+    amountChip.classList.toggle('text-slate-900', ambiguous);
+    amountChip.setAttribute('aria-label', `Amount ${amountChip.textContent}. Change`);
+    amountChip.hidden = editingChip === 'amount';
+    $('#draft-amount').hidden = editingChip !== 'amount';
+
+    const cat = f.category;
+    $('#pill-category').textContent = cat ? `${f.is_auto_categorized ? '✨ ' : ''}${catEmoji(cat)} ${shortCat(cat)}` : '❓ Category';
+    $('#pill-category').setAttribute('aria-label', cat ? `Category ${cat}${f.is_auto_categorized ? ', set automatically' : ''}. Change` : 'Pick a category');
+
+    $('#pill-date').textContent = f.expense_date ? friendlyDay(f.expense_date, istToday()) : 'Pick a date';
+    $('#pill-date').setAttribute('aria-label', `Date ${$('#pill-date').textContent}. Change`);
+
+    const who = d.spentBy || state.profile || 'Husband';
+    $('#pill-user').innerHTML = `${personDisc(who, 'size-7 text-sm')}<span>${escapeHtml(who)}</span>`;
+    $('#pill-user').setAttribute('aria-label', `Spent by ${who}. Switch`);
+
+    const desc = $('#pill-description');
+    desc.textContent = f.description || 'Description';
+    desc.setAttribute('aria-label', `Description ${f.description || ''}. Change`);
+    desc.hidden = editingChip === 'description';
+    $('#draft-description').hidden = editingChip !== 'description';
+
+    // Amount choices
+    const choices = $('#amount-choices');
+    choices.hidden = !ambiguous;
+    if (ambiguous) {
+      const values = [];
+      const add = (value, label) => { if (value !== null && value !== undefined && !values.some((v) => v.value === value)) values.push({ value, label }); };
+      for (const v of parsed.amount_candidates) add(v);
+      if (parsed.amount_joined !== null) add(parsed.amount_joined);
+      else if (parsed.amount_sum !== null) add(parsed.amount_sum, 'Total');
+      choices.innerHTML = `<span class="shrink-0 text-xs font-medium text-amber-800">Which amount?</span>${values.map(({ value, label }) => {
+        const isDefault = value === parsed.amount;
+        return `<button type="button" data-choice="${value}" class="choice h-11 min-w-11 shrink-0 px-3 rounded-full ${isDefault ? 'border-2 border-amber-500 bg-amber-50' : 'border border-slate-300 bg-white'} font-semibold tabular">${label ? `${label} ` : ''}${formatMoney(Math.round(value * 100))}</button>`;
+      }).join('')}`;
+    }
+  }
+
+  function resetDraft() {
+    state.draft = emptyDraft();
+    quickText.value = '';
+    editingChip = null;
+    $('#draft-tray').hidden = true;
+    setDraftError('');
+    updateDraft();
+  }
+
+  // Composer events
+  quickText.addEventListener('input', (event) => {
+    if (event.isTrusted && state.voice.phase !== 'idle') sendVoice({ type: 'TEXT_EDITED' });
+    setDraftError('');
+    if (statusMessage) setStatus('');
+    updateDraft();
+  });
+  $('#add-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveDraft();
+  });
+
+  $('#amount-choices').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-choice]');
+    if (!btn) return;
+    state.draft.amountPaise = Math.round(Number(btn.dataset.choice) * 100);
+    state.draft.amountManual = true;
+    if (statusMessage) setStatus('');
+    updateDraft();
+  });
+
+  $('#pill-amount').addEventListener('click', () => {
+    editingChip = 'amount';
+    const input = $('#draft-amount');
+    input.value = state.draft.amountManual ? plainRupees(state.draft.amountPaise) : '';
+    drawPill();
+    input.focus();
+  });
+  function commitDraftAmount() {
+    const input = $('#draft-amount');
+    const value = input.value.trim();
+    if (!value) {
+      state.draft.amountManual = false;
+      state.draft.amountPaise = null;
+    } else {
+      const paise = parseAmountInput(value);
+      if (paise === null) {
+        setDraftError('Enter an amount like 480 or 1,250.50');
+        input.focus();
         return false;
       }
+      state.draft.amountPaise = paise;
+      state.draft.amountManual = true;
     }
+    setDraftError('');
+    editingChip = null;
+    updateDraft();
+    return true;
+  }
+  $('#draft-amount').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); commitDraftAmount(); }
+    if (event.key === 'Escape') { editingChip = null; setDraftError(''); updateDraft(); }
+  });
+  $('#draft-amount').addEventListener('blur', () => { if (editingChip === 'amount') commitDraftAmount(); });
 
-    if (!SpeechRecognition) {
-      micBtn.disabled = true;
-      micBtn.title = 'Voice input is not supported in this browser';
-      micStatus.textContent = 'Voice input isn\'t available in this browser. Try Chrome or Safari, or just type.';
+  $('#pill-description').addEventListener('click', () => {
+    editingChip = 'description';
+    const input = $('#draft-description');
+    input.value = state.draft.descriptionManual ? state.draft.description : (state.draft.resolved.fields.description || '');
+    drawPill();
+    input.focus();
+    input.select();
+  });
+  function commitDraftDescription() {
+    const value = $('#draft-description').value.trim();
+    state.draft.description = value || null;
+    state.draft.descriptionManual = Boolean(value);
+    editingChip = null;
+    updateDraft();
+  }
+  $('#draft-description').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); commitDraftDescription(); }
+    if (event.key === 'Escape') { editingChip = null; updateDraft(); }
+  });
+  $('#draft-description').addEventListener('blur', () => { if (editingChip === 'description') commitDraftDescription(); });
+
+  $('#pill-category').addEventListener('click', () => {
+    const tray = $('#draft-tray');
+    tray.hidden = !tray.hidden;
+    $('#pill-category').setAttribute('aria-expanded', String(!tray.hidden));
+    if (!tray.hidden) {
+      const current = state.draft.resolved.fields.category;
+      tray.innerHTML = CATEGORIES.map((c) => `<button type="button" data-draft-category="${escapeHtml(c)}" aria-pressed="${c === current}"
+        class="h-12 rounded-xl ${c === current ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`).join('');
+    }
+  });
+  $('#draft-tray').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-draft-category]');
+    if (!btn) return;
+    const c = btn.dataset.draftCategory;
+    const d = state.draft;
+    if (d.categoryManual && d.category === c) {
+      d.categoryManual = false;
+      d.category = null;
     } else {
-      recognition = new SpeechRecognition();
-      recognition.lang = 'en-IN';
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.addEventListener('result', (event) => {
-        let finals = '';
-        let interim = '';
-        for (let i = 0; i < event.results.length; i += 1) {
-          const r = event.results[i];
-          if (r.isFinal) finals = joinChunks(finals, r[0].transcript);
-          else interim = joinChunks(interim, r[0].transcript);
-        }
-        sessionFinal = finals;
-        const shown = applyVoiceCommands(joinChunks(dictated, sessionFinal, interim));
-        quickText.value = shown.text;
-        // Only act on the end command once the recognizer is sure of the words.
-        if (!interim && applyVoiceCommands(joinChunks(dictated, sessionFinal)).ended) {
-          stopRequested = true;
-          recognition.stop();
-        }
-      });
-      recognition.addEventListener('error', (event) => {
-        lastError = event.error;
-        const messages = {
-          'not-allowed': 'Microphone permission was denied. Allow it in your browser settings.',
-          'service-not-allowed': 'Voice input is blocked on this device.',
-          'no-speech': dictated ? '' : 'Didn\'t hear anything. Tap the mic and try again.',
-          'audio-capture': 'No microphone found.',
-          network: 'Voice input needs an internet connection.',
-          aborted: '',
-        };
-        const message = messages[event.error] ?? `Voice input error: ${event.error}`;
-        if (message) micStatus.textContent = message;
-      });
-      recognition.addEventListener('end', () => {
-        dictated = joinChunks(dictated, sessionFinal);
-        sessionFinal = '';
-        const commanded = applyVoiceCommands(dictated).ended;
-        const timedOut = Date.now() - listenStartedAt > MAX_LISTEN_MS;
-        // Keep listening after a pause unless told to stop, silent, failed or over the cap.
-        if (!stopRequested && !commanded && !lastError && !timedOut && startSession()) return;
-        finishDictation();
-      });
-
-      micBtn.addEventListener('click', () => {
-        if (listening) {
-          stopRequested = true;
-          recognition.stop();
-          return;
-        }
-        dictated = '';
-        stopRequested = false;
-        listenStartedAt = Date.now();
-        if (startSession()) {
-          setListening(true);
-          micStatus.textContent = LISTENING_HINT;
-        } else {
-          // start() throws if a previous session is still closing; reset so the next tap works.
-          recognition.abort();
-        }
-      });
+      d.category = c;
+      d.categoryManual = true;
     }
+    $('#draft-tray').hidden = true;
+    $('#pill-category').setAttribute('aria-expanded', 'false');
+    updateDraft();
+  });
 
-    // ------------------------------------------------------------------
-    // Explorer & Reports
-    // ------------------------------------------------------------------
-    const exploreDate = $('#explore-date');
+  $('#pill-date').addEventListener('click', () => {
+    const input = $('#draft-date');
+    input.min = LIMITS.MIN_DATE;
+    input.max = addDays(istToday(), LIMITS.FUTURE_DAYS);
+    input.value = state.draft.resolved.fields.expense_date || istToday();
+    try {
+      if (input.showPicker) { input.showPicker(); return; }
+    } catch { /* fall through */ }
+    input.focus();
+    input.click();
+  });
+  $('#draft-date').addEventListener('change', (event) => {
+    const value = event.target.value;
+    state.draft.date = value || null;
+    state.draft.dateManual = Boolean(value);
+    updateDraft();
+  });
 
-    function renderViewTabs() {
-      $$('.view-tab').forEach((b) => {
-        const on = b.dataset.view === state.view;
-        b.setAttribute('aria-selected', String(on));
-        b.classList.toggle('bg-white', on);
-        b.classList.toggle('shadow-sm', on);
-        b.classList.toggle('text-slate-900', on);
-        b.classList.toggle('text-slate-500', !on);
-      });
+  $('#pill-user').addEventListener('click', () => {
+    const d = state.draft;
+    const current = d.spentBy || state.profile || 'Husband';
+    d.spentBy = current === 'Husband' ? 'Wife' : 'Husband';
+    updateDraft();
+  });
+
+  // ------------------------------------------------------------------
+  // Writes
+  // ------------------------------------------------------------------
+  function confirmDialog(title, text, okLabel = 'Save') {
+    return new Promise((resolve) => {
+      const el = $('#confirm');
+      $('#confirm-title').textContent = title;
+      $('#confirm-text').textContent = text;
+      el.querySelector('[data-confirm="ok"]').textContent = okLabel;
+      el.hidden = false;
+      el.querySelector('[data-confirm="ok"]').focus();
+      const done = (answer) => {
+        el.hidden = true;
+        el.removeEventListener('click', onClick);
+        document.removeEventListener('keydown', onKey);
+        resolve(answer);
+      };
+      const onClick = (event) => {
+        const btn = event.target.closest('[data-confirm]');
+        if (btn) done(btn.dataset.confirm === 'ok');
+      };
+      const onKey = (event) => { if (event.key === 'Escape') done(false); };
+      el.addEventListener('click', onClick);
+      document.addEventListener('keydown', onKey);
+    });
+  }
+
+  let saveAfterVoice = false;
+
+  async function saveDraft() {
+    const phase = state.voice.phase;
+    if (phase !== 'idle') {
+      if (phase !== 'stopping') sendVoice({ type: 'MIC_TAP' });
+      saveAfterVoice = true;
+      return;
     }
-
-    function periodLabel(view, range) {
-      if (view === 'day') return longDate.format(fromDateStr(range.start));
-      if (view === 'week') {
-        return `Week of ${shortDate.format(fromDateStr(range.start))} – ${longDate.format(fromDateStr(range.end))}`;
-      }
-      return monthName.format(fromDateStr(range.start));
+    if (editingChip === 'amount' && !commitDraftAmount()) return;
+    if (editingChip === 'description') commitDraftDescription();
+    updateDraft();
+    const d = state.draft;
+    if (draftIsEmpty()) {
+      quickText.focus();
+      return;
     }
-
-    function sortExpenses() {
-      state.expenses.sort((a, b) => (a.expense_date === b.expense_date ? b.id - a.id : (a.expense_date < b.expense_date ? 1 : -1)));
+    let r = d.resolved;
+    if (!r.ok && r.code === 'amount_needs_confirmation') {
+      const ok = await confirmDialog(`Save ${formatMoney(r.fields.amount_paise)}?`, 'That is more than ₹1,00,000. Check the amount before saving.');
+      if (!ok) return;
+      d.confirmLarge = true;
+      updateDraft();
+      r = d.resolved;
     }
-
-    async function loadExplorer() {
-      const range = rangeFor(state.view, state.exploreDate);
-      state.range = range;
-      setDate(exploreDate, state.exploreDate);
-      renderViewTabs();
-      $('#period-label').textContent = periodLabel(state.view, range);
-      const seq = ++state.loadSeq;
-      $('#list-loading').hidden = false;
-      try {
-        const data = await api(`/expenses?start=${range.start}&end=${range.end}`);
-        if (seq !== state.loadSeq) return;
-        state.expenses = data.expenses;
-        renderExplorer();
-      } catch (err) {
-        if (seq !== state.loadSeq) return;
-        state.expenses = [];
-        renderExplorer();
-        toast(err.message);
-      } finally {
-        if (seq === state.loadSeq) $('#list-loading').hidden = true;
-      }
+    if (!r.ok) {
+      setDraftError(r.message);
+      return;
     }
-
-    function totals() {
-      const byUser = { Husband: 0, Wife: 0 };
-      const byCategory = {};
-      let total = 0;
-      for (const e of state.expenses) {
-        total += e.amount;
-        byUser[e.user_name] = (byUser[e.user_name] || 0) + e.amount;
-        byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
-      }
-      return { total, byUser, byCategory };
+    const waiting = state.outbox.filter((i) => i.status !== 'rejected').length;
+    if (waiting >= LIMITS.OUTBOX_MAX) {
+      setDraftError(`${waiting} expenses are waiting to sync. Connect to the internet, then add more.`);
+      return;
     }
-
-    function renderKpis(t) {
-      $('#kpi-total').textContent = fmt(t.total);
-      const n = state.expenses.length;
-      $('#kpi-count').textContent = `${n} expense${n === 1 ? '' : 's'}`;
-      for (const user of USERS) {
-        const key = user.toLowerCase();
-        $(`#kpi-${key}`).textContent = fmt(t.byUser[user] || 0);
-        $(`#kpi-${key}-share`).textContent = t.total > 0 ? `${Math.round(((t.byUser[user] || 0) / t.total) * 100)}% of total` : '';
-      }
-    }
-
-    // Draws the period total in the middle of the doughnut.
-    const centerTextPlugin = {
-      id: 'centerText',
-      afterDraw(chart, _args, opts) {
-        if (!opts || !opts.text) return;
-        const { ctx, chartArea } = chart;
-        const meta = chart.getDatasetMeta(0);
-        if (!meta || !meta.data || !meta.data.length) return;
-        const x = meta.data[0].x;
-        const y = meta.data[0].y;
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#191919';
-        ctx.font = '700 16px system-ui, -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(opts.text, x, y - 8);
-        ctx.fillStyle = '#666666';
-        ctx.font = '500 11px system-ui, -apple-system, "Segoe UI", sans-serif';
-        ctx.fillText(opts.subtext || '', x, y + 10);
-        ctx.restore();
-        void chartArea;
-      },
+    const f = r.fields;
+    const user = d.spentBy || state.profile || 'Husband';
+    const payload = {
+      client_id: d.clientId,
+      user_name: user,
+      text: d.text.trim().slice(0, LIMITS.TEXT_MAX),
+      amount_paise: f.amount_paise,
+      expense_date: f.expense_date,
+      today: istToday(),
     };
+    if (d.categoryManual) payload.category = d.category;
+    if (d.descriptionManual) payload.description = d.description;
+    if (d.confirmLarge) payload.confirm_large = true;
+    const item = {
+      client_id: d.clientId, payload, fields: { ...f, user_name: user }, status: 'sending',
+      created_at: new Date().toISOString(), attempts: 0, last_error: null,
+    };
+    state.outbox.push(item);
+    persistOutbox();
+    resetDraft();
+    setStatus('');
+    render();
 
-    function renderCategoryChart(t) {
-      const cats = CATEGORIES.filter((c) => (t.byCategory[c] || 0) > 0);
-      const values = cats.map((c) => Math.round(t.byCategory[c] * 100) / 100);
-      const colors = cats.map((c) => CATEGORY_META[c].color);
-      if (state.charts.category) state.charts.category.destroy();
-      state.charts.category = new Chart($('#category-chart'), {
-        type: 'doughnut',
-        data: { labels: cats, datasets: [{ data: values, backgroundColor: colors, borderColor: '#ffffff', borderWidth: 2, hoverOffset: 6 }] },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '62%',
-          animation: { duration: 250 },
-          plugins: {
-            legend: { display: false },
-            centerText: { text: moneyCompact.format(t.total), subtext: 'total' },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => {
-                  const pct = t.total > 0 ? ((ctx.parsed / t.total) * 100).toFixed(1) : '0';
-                  return ` ${fmt(ctx.parsed)} (${pct}%)`;
-                },
-              },
-            },
-          },
-        },
-        plugins: [centerTextPlugin],
+    const outcome = await sendCreate(item);
+    if (outcome.result === 'saved') {
+      const row = outcome.row;
+      const where = outcome.listed ? '' : ` · ${formatDate(row.expense_date, 'short')}`;
+      showToast(`Added ${formatMoney(row.amount_paise)} · ${shortCat(row.category)}${where}`, {
+        action: 'Undo',
+        onAction: () => undoCreate(row),
       });
-
-      // Legend doubles as a table view: name, amount and share for every category.
-      const rows = cats
-        .map((c) => ({ c, v: t.byCategory[c] }))
-        .sort((a, b) => b.v - a.v)
-        .map(({ c, v }) => `
-          <li class="flex items-center justify-between gap-3 py-1.5">
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="inline-block size-3 rounded-sm shrink-0" style="background:${CATEGORY_META[c].color}"></span>
-              <span class="truncate">${CATEGORY_META[c].emoji} ${escapeHtml(c)}</span>
-            </span>
-            <span class="tabular text-slate-700 shrink-0">${escapeHtml(fmt(v))} <span class="text-slate-400">· ${((v / t.total) * 100).toFixed(0)}%</span></span>
-          </li>`)
-        .join('');
-      $('#category-legend').innerHTML = rows;
+    } else if (outcome.result === 'retry') {
+      showToast('Saved on this phone. It will sync when you are back online.');
+    } else {
+      showToast(outcome.error.message);
     }
+  }
 
-    function renderTrendChart() {
-      if (state.charts.trend) state.charts.trend.destroy();
-      const { start, end } = state.range;
-      let labels;
-      let datasets;
-      let showLegend = true;
+  async function undoCreate(row) {
+    const listed = state.data.expenses.some((e) => e.id === row.id);
+    removeRow(row.id);
+    render();
+    try {
+      await write(() => api(`/expenses/${row.id}`, { method: 'DELETE' }));
+    } catch (err) {
+      if (err.kind === 'http' && err.status === 404) return;
+      if (listed) applyRow(row);
+      render();
+      showToast(`Couldn't undo: ${err.message}`);
+    }
+  }
 
-      if (state.view === 'day') {
-        $('#trend-title').textContent = 'Husband vs Wife';
-        const t = totals();
-        labels = USERS.map((u) => `${USER_META[u].emoji} ${u}`);
-        datasets = [{
-          label: 'Spent',
-          data: USERS.map((u) => Math.round((t.byUser[u] || 0) * 100) / 100),
-          backgroundColor: USERS.map((u) => USER_META[u].color),
-          borderRadius: 4,
-          borderSkipped: 'start',
-          maxBarThickness: 64,
-        }];
-        showLegend = false;
+  function rowById(id) {
+    return state.data.expenses.find((e) => e.id === id) || null;
+  }
+
+  /** PATCH with optimistic update and rollback. Returns the server row, or null on failure. */
+  async function patchRow(id, body, optimistic) {
+    const before = rowById(id);
+    if (before && optimistic) {
+      Object.assign(before, optimistic);
+      render();
+    }
+    try {
+      const { data } = await write(() => api(`/expenses/${id}`, { method: 'PATCH', body }));
+      return { row: data.expense };
+    } catch (err) {
+      return { error: err };
+    }
+  }
+
+  async function changeCategory(row, category) {
+    const id = row.id;
+    const snapshot = { ...row };
+    const confirmOnly = category === row.category;
+    const body = confirmOnly ? { confirm_category: true, expected_version: row.version } : { category, expected_version: row.version };
+    state.ui.trayId = null;
+    const { row: saved, error } = await patchRow(id, body, { category, is_auto_categorized: false });
+    if (saved) {
+      applyRow(saved);
+      render();
+      if (confirmOnly) {
+        showToast(`${shortCat(category)} confirmed`);
       } else {
-        $('#trend-title').textContent = state.view === 'week' ? 'Daily spending this week' : 'Daily spending this month';
-        const days = daysInRange(start, end);
-        const index = new Map(days.map((d, i) => [d, i]));
-        const perUser = Object.fromEntries(USERS.map((u) => [u, new Array(days.length).fill(0)]));
-        for (const e of state.expenses) {
-          const i = index.get(e.expense_date);
-          if (i !== undefined) perUser[e.user_name][i] += e.amount;
-        }
-        labels = days.map((d) => {
-          const dt = fromDateStr(d);
-          return state.view === 'week' ? `${weekdayShort.format(dt)} ${dt.getDate()}` : String(dt.getDate());
+        showToast(`${shortCat(snapshot.category)} → ${shortCat(category)}`, {
+          action: 'Undo',
+          onAction: async () => {
+            const current = rowById(id);
+            if (!current) return;
+            const res = await patchRow(id, { category: snapshot.category, expected_version: current.version }, { category: snapshot.category });
+            if (res.row) { applyRow(res.row); render(); } else handleWriteError(res.error, id, current);
+          },
         });
-        datasets = USERS.map((u) => ({
-          label: `${USER_META[u].emoji} ${u}`,
-          data: perUser[u].map((v) => Math.round(v * 100) / 100),
-          backgroundColor: USER_META[u].color,
-          borderColor: '#ffffff',
-          borderWidth: { top: 2 },
-          borderRadius: 4,
-          borderSkipped: 'start',
-          stack: 'spend',
-        }));
       }
-
-      state.charts.trend = new Chart($('#trend-chart'), {
-        type: 'bar',
-        data: { labels, datasets },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: { duration: 250 },
-          interaction: { mode: 'index', intersect: false },
-          scales: {
-            x: {
-              stacked: true,
-              grid: { display: false },
-              ticks: { color: '#666666', autoSkip: true, maxRotation: 0, font: { size: 11 } },
-              border: { color: '#c2c2c2' },
-            },
-            y: {
-              stacked: true,
-              beginAtZero: true,
-              grid: { color: '#e7e7e7' },
-              border: { display: false },
-              ticks: { color: '#666666', font: { size: 11 }, callback: (v) => moneyCompact.format(v), maxTicksLimit: 5 },
-            },
-          },
-          plugins: {
-            legend: { display: showLegend, position: 'top', align: 'end', labels: { color: '#666666', boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3 } },
-            tooltip: {
-              callbacks: {
-                label: (ctx) => ` ${ctx.dataset.label === 'Spent' ? ctx.label : ctx.dataset.label}: ${fmt(ctx.parsed.y)}`,
-                footer: (items) => (items.length > 1 ? `Total: ${fmt(items.reduce((s, i) => s + i.parsed.y, 0))}` : ''),
-              },
-            },
-          },
-        },
-      });
+      return;
     }
+    handleWriteError(error, id, snapshot);
+  }
 
-    function renderList() {
-      const list = $('#expense-list');
-      if (!state.expenses.length) {
-        list.innerHTML = '<p class="text-center text-sm text-slate-500 py-4">Nothing logged for this period.</p>';
+  function handleWriteError(err, id, snapshot) {
+    if (err.kind === 'http' && err.status === 409 && err.data && err.data.expense) {
+      applyRow(err.data.expense);
+      render();
+      showToast('Changed on the other phone. Check and try again.');
+      loadReport();
+      return;
+    }
+    if (err.kind === 'http' && err.status === 404) {
+      removeRow(id);
+      render();
+      showToast('That expense was deleted on the other phone.');
+      loadReport();
+      return;
+    }
+    if (snapshot) applyRow(snapshot);
+    render();
+    showToast(`Couldn't save: ${err.message}`);
+  }
+
+  async function deleteRow(row) {
+    removeRow(row.id);
+    render();
+    try {
+      await write(() => api(`/expenses/${row.id}`, { method: 'DELETE' }));
+      showToast('Deleted', { action: 'Undo', onAction: () => restoreRow(row) });
+    } catch (err) {
+      if (err.kind === 'http' && err.status === 404) {
+        // Already gone on the other phone: leave it removed (S6).
+        loadReport();
         return;
       }
-      const groups = new Map();
-      for (const e of state.expenses) {
-        if (!groups.has(e.expense_date)) groups.set(e.expense_date, []);
-        groups.get(e.expense_date).push(e);
+      applyRow(row);
+      render();
+      showToast(`Couldn't delete: ${err.message}`);
+    }
+  }
+
+  async function restoreRow(row) {
+    try {
+      const { data } = await write(() => api(`/expenses/${row.id}/restore`, { method: 'POST' }));
+      applyRow(data.expense);
+      render();
+    } catch (err) {
+      showToast(`Couldn't undo: ${err.message}`);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Voice
+  // ------------------------------------------------------------------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let recognizer = null;
+  const voiceTimers = new Map();
+  const voiceQueue = [];
+  let voiceBusy = false;
+
+  const voiceCtx = () => ({ isAndroid, autoRestart: !isIOS, amountManual: state.draft.amountManual });
+
+  function sendVoice(event) {
+    voiceQueue.push({ now: Date.now(), ...event });
+    if (voiceBusy) return;
+    voiceBusy = true;
+    try {
+      while (voiceQueue.length) {
+        const { v, fx } = voiceStep(state.voice, voiceQueue.shift(), voiceCtx());
+        state.voice = v;
+        for (const e of fx) runVoiceEffect(e);
       }
-      let html = '';
-      for (const [date, items] of groups) {
-        const dayTotal = items.reduce((s, e) => s + e.amount, 0);
-        html += `
-          <div>
-            <div class="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
-              <span>${escapeHtml(friendlyDay(date))}</span>
-              <span class="tabular">${escapeHtml(fmt(dayTotal))}</span>
-            </div>
-            <ul class="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-              ${items.map(renderItem).join('')}
-            </ul>
-          </div>`;
-      }
-      list.innerHTML = html;
+    } finally {
+      voiceBusy = false;
     }
+    drawMic();
+  }
 
-    function renderItem(e) {
-      const meta = CATEGORY_META[e.category] || CATEGORY_META.Other;
-      const user = USER_META[e.user_name] || USER_META.Husband;
-      return `
-        <li class="flex items-start gap-3 px-3 py-2.5 bg-white" data-expense="${e.id}">
-          <span class="mt-0.5 size-9 shrink-0 rounded-full flex items-center justify-center text-lg" style="background:${user.color}22" title="${escapeHtml(e.user_name)}">${user.emoji}</span>
-          <div class="min-w-0 flex-1">
-            <button type="button" class="w-full text-left flex items-baseline justify-between gap-3" data-action="edit" data-id="${e.id}" aria-label="Edit ${escapeHtml(e.description)}">
-              <span class="font-medium text-slate-800 break-words min-w-0">${escapeHtml(e.description)}</span>
-              <span class="font-semibold tabular shrink-0">${escapeHtml(fmt(e.amount))}</span>
-            </button>
-            <div class="mt-1 flex items-center gap-2 text-xs text-slate-500">
-              <button type="button" data-action="category" data-id="${e.id}"
-                class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 active:bg-slate-200"
-                aria-label="Category ${escapeHtml(e.category)}${e.is_auto_categorized ? ' (auto-assigned)' : ''}. Tap to change">
-                ${meta.emoji} ${escapeHtml(e.category)}${e.is_auto_categorized ? ' <span title="Auto-categorized">✨</span>' : ''}
-              </button>
-              <span class="truncate">${escapeHtml(e.user_name)}</span>
-            </div>
-          </div>
-          <button type="button" data-action="delete" data-id="${e.id}" aria-label="Delete ${escapeHtml(e.description)}"
-            class="-mr-1 size-9 shrink-0 rounded-full text-slate-400 active:bg-red-50 active:text-red-600 flex items-center justify-center">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>
-            </svg>
-          </button>
-        </li>`;
+  function clearVoiceTimer(name) {
+    clearTimeout(voiceTimers.get(name));
+    voiceTimers.delete(name);
+  }
+
+  function runVoiceEffect(e) {
+    switch (e.type) {
+      case 'start': startRecognizer(e.session, e.continuous); break;
+      case 'stop': try { if (recognizer) recognizer.stop(); } catch { /* already stopped */ } break;
+      case 'abort': try { if (recognizer) recognizer.abort(); } catch { /* already gone */ } break;
+      case 'timer':
+        clearVoiceTimer(e.name);
+        voiceTimers.set(e.name, setTimeout(() => { voiceTimers.delete(e.name); sendVoice({ type: 'TIMER', name: e.name }); }, e.ms));
+        break;
+      case 'clearTimer': clearVoiceTimer(e.name); break;
+      case 'clearTimers': for (const name of [...voiceTimers.keys()]) clearVoiceTimer(name); break;
+      case 'text':
+        quickText.value = e.value;
+        schedulePreview();
+        break;
+      case 'finish': queueMicrotask(() => onVoiceFinish(e)); break;
+      default: break;
     }
+  }
 
-    function renderExplorer() {
-      const t = totals();
-      renderKpis(t);
-      const empty = state.expenses.length === 0;
-      $('#charts').hidden = empty;
-      $('#charts-empty').hidden = !empty;
-      if (!empty) {
-        renderCategoryChart(t);
-        renderTrendChart();
-      }
-      renderList();
-    }
-
-    $$('.view-tab').forEach((b) => b.addEventListener('click', () => {
-      state.view = b.dataset.view;
-      storageSet(STORAGE.view, state.view);
-      loadExplorer();
-    }));
-    exploreDate.addEventListener('change', () => {
-      if (!exploreDate.value) return;
-      state.exploreDate = exploreDate.value;
-      loadExplorer();
-    });
-    function step(dir) {
-      if (state.view === 'day') state.exploreDate = addDays(state.exploreDate, dir);
-      else if (state.view === 'week') state.exploreDate = addDays(state.exploreDate, 7 * dir);
-      else state.exploreDate = addMonths(state.exploreDate, dir);
-      loadExplorer();
-    }
-    $('#prev-btn').addEventListener('click', () => step(-1));
-    $('#next-btn').addEventListener('click', () => step(1));
-    $('#today-btn').addEventListener('click', () => { state.exploreDate = todayStr(); loadExplorer(); });
-
-    // ------------------------------------------------------------------
-    // Edit sheet: one-tap category change, edit details, delete
-    // ------------------------------------------------------------------
-    const sheet = $('#sheet');
-
-    function findExpense(id) { return state.expenses.find((e) => e.id === Number(id)); }
-
-    function renderSheetCategories(current) {
-      $('#sheet-categories').innerHTML = CATEGORIES.map((c) => {
-        const on = c === current;
-        return `<button type="button" data-set-category="${escapeHtml(c)}"
-          class="rounded-xl border px-2 py-2.5 text-xs font-medium leading-tight flex flex-col items-center gap-1 ${on ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-200 text-slate-700 active:bg-slate-100'}">
-          <span class="text-xl">${CATEGORY_META[c].emoji}</span>${escapeHtml(c)}</button>`;
-      }).join('');
-    }
-
-    function renderEditUser(user) {
-      $$('.edit-user').forEach((b) => {
-        const on = b.dataset.editUser === user;
-        b.setAttribute('aria-checked', String(on));
-        b.classList.toggle('bg-white', on);
-        b.classList.toggle('shadow-sm', on);
-        b.classList.toggle('text-slate-900', on);
-        b.classList.toggle('text-slate-500', !on);
+  function startRecognizer(session, continuous) {
+    let rec;
+    try {
+      rec = new SR();
+      rec.lang = 'en-IN';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = continuous;
+      rec.onstart = () => sendVoice({ type: 'ENGINE_START', session });
+      rec.onresult = (event) => sendVoice({
+        type: 'ENGINE_RESULT',
+        session,
+        results: Array.from(event.results, (r) => ({ transcript: r[0].transcript, confidence: r[0].confidence, isFinal: r.isFinal })),
       });
+      rec.onerror = (event) => sendVoice({ type: 'ENGINE_ERROR', session, error: event.error });
+      rec.onend = () => sendVoice({ type: 'ENGINE_END', session });
+      recognizer = rec;
+      rec.start();
+    } catch {
+      sendVoice({ type: 'START_FAILED', session });
     }
+  }
 
-    function openSheet(expense) {
-      state.editing = { id: expense.id, user: expense.user_name };
-      $('#sheet-title').textContent = `${expense.description} · ${fmt(expense.amount)}`;
-      $('#sheet-subtitle').textContent = `${expense.is_auto_categorized ? '✨ Auto-categorized as ' : ''}${expense.category} · ${friendlyDay(expense.expense_date)}${expense.raw_text ? ` · “${expense.raw_text}”` : ''}`;
-      renderSheetCategories(expense.category);
-      $('#edit-amount').value = expense.amount;
-      $('#edit-description').value = expense.description;
-      setDate($('#edit-date'), expense.expense_date);
-      renderEditUser(expense.user_name);
-      sheet.hidden = false;
+  function onVoiceFinish(e) {
+    if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
+    if (e.reason !== 'edit') quickText.value = e.text;
+    updateDraft();
+    const d = state.draft;
+    const { message, keyboardMode } = finishMessage({
+      reason: e.reason, heard: e.heard, error: e.error, isIOS, isStandalone,
+      autoAdd: state.settings.autoAdd, resolved: d.resolved, amountManual: d.amountManual,
+    });
+    if (keyboardMode) state.ui.micMode = 'keyboard';
+    setStatus(message);
+    if (saveAfterVoice) {
+      saveAfterVoice = false;
+      saveDraft();
+    } else if (shouldAutoAdd({ autoAdd: state.settings.autoAdd, reason: e.reason, heard: e.heard, resolved: d.resolved, amountManual: d.amountManual })) {
+      saveDraft();
     }
-    function closeSheet() {
-      sheet.hidden = true;
-      state.editing = null;
-    }
+  }
 
-    function applyUpdated(updated) {
-      const inRange = state.range && updated.expense_date >= state.range.start && updated.expense_date <= state.range.end;
-      state.expenses = state.expenses.filter((e) => e.id !== updated.id);
-      if (inRange) state.expenses.push(updated);
-      sortExpenses();
-      renderExplorer();
-    }
+  const MIC_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-7" aria-hidden="true">
+    <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/>
+    <path d="M17 12a1 1 0 1 1 2 0 7 7 0 0 1-6 6.93V21h2a1 1 0 1 1 0 2H9a1 1 0 1 1 0-2h2v-2.07A7 7 0 0 1 5 12a1 1 0 1 1 2 0 5 5 0 0 0 10 0Z"/></svg>`;
+  const STOP_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="size-6" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  const KEYBOARD_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-7" aria-hidden="true">
+    <rect x="2" y="6" width="20" height="12" rx="2"/><path stroke-linecap="round" d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
+  let micLook = null;
 
-    async function patchExpense(id, body, message) {
-      try {
-        const { expense } = await api(`/expenses/${id}`, { method: 'PATCH', body });
-        applyUpdated(expense);
-        closeSheet();
-        toast(message);
-      } catch (err) {
-        toast(err.message);
+  function drawMic() {
+    const btn = $('#mic-btn');
+    const phase = state.voice.phase;
+    let look;
+    if (state.ui.micMode === 'keyboard') look = 'keyboard';
+    else if (phase === 'stopping') look = 'finishing';
+    else if (phase === 'idle') look = 'idle';
+    else look = 'listening';
+    if (look !== micLook) {
+      micLook = look;
+      btn.innerHTML = look === 'keyboard' ? KEYBOARD_ICON : look === 'idle' ? MIC_ICON : STOP_ICON;
+      btn.classList.toggle('mic-listening', look === 'listening');
+      btn.classList.toggle('bg-rose-600', look !== 'keyboard');
+      btn.classList.toggle('bg-slate-600', look === 'keyboard');
+      btn.classList.toggle('opacity-70', look === 'finishing');
+      btn.setAttribute('aria-pressed', String(look === 'listening'));
+      btn.setAttribute('aria-label', look === 'keyboard' ? 'Type the expense' : look === 'idle' ? 'Speak your expense' : look === 'listening' ? 'Stop listening' : 'Finishing');
+    }
+    let status = statusMessage;
+    let error = statusIsError;
+    if (phase === 'starting' || phase === 'listening' || phase === 'between') { status = VOICE_MESSAGES.listening; error = false; }
+    else if (phase === 'stopping') { status = VOICE_MESSAGES.stopping; error = false; }
+    const line = $('#mic-status');
+    line.textContent = status;
+    line.classList.toggle('text-rose-700', error);
+    line.classList.toggle('font-medium', error);
+    line.classList.toggle('text-slate-500', !error);
+  }
+
+  $('#mic-btn').addEventListener('click', () => {
+    if (state.ui.micMode === 'keyboard') {
+      quickText.focus();
+      return;
+    }
+    if (state.voice.phase === 'stopping') return;
+    if (state.voice.phase === 'idle') {
+      editingChip = null;
+      setDraftError('');
+      setStatus('');
+    }
+    sendVoice({ type: 'MIC_TAP', base: quickText.value });
+  });
+
+  // ------------------------------------------------------------------
+  // Edit sheet
+  // ------------------------------------------------------------------
+  const sheetState = { base: null, category: null, user: null, opener: null };
+
+  function openSheet(row, { conflict = false } = {}) {
+    state.ui.sheetId = row.id;
+    state.ui.trayId = null;
+    sheetState.base = { ...row };
+    sheetState.category = row.category;
+    sheetState.user = row.user_name;
+    $('#sheet-title').textContent = row.description;
+    let subtitle = `Logged ${istTimestamp(row.created_at)}`;
+    if (row.version > 1) subtitle += `, edited ${istTimestamp(row.updated_at)}`;
+    $('#sheet-subtitle').textContent = subtitle;
+    $('#edit-amount').value = plainRupees(row.amount_paise);
+    const date = $('#edit-date');
+    date.min = LIMITS.MIN_DATE;
+    date.max = addDays(istToday(), LIMITS.FUTURE_DAYS);
+    date.value = row.expense_date;
+    $('#edit-date-label').textContent = formatDate(row.expense_date, 'ddmmyyyy');
+    $('#edit-description').value = row.description;
+    $('#edit-amount-error').hidden = true;
+    $('#sheet-conflict').hidden = !conflict;
+    $('#sheet-conflict').textContent = conflict ? 'Changed on the other phone. Check and save again.' : '';
+    drawSheetChoices();
+    openDialog('#sheet');
+  }
+
+  function drawSheetChoices() {
+    $('#sheet-categories').innerHTML = CATEGORIES.map((c) => {
+      const on = c === sheetState.category;
+      return `<button type="button" data-sheet-category="${escapeHtml(c)}" aria-pressed="${on}"
+        class="h-12 rounded-xl ${on ? 'border-2 border-slate-800' : 'border border-slate-200'} bg-white text-sm font-medium flex items-center justify-center gap-1.5">${catEmoji(c)} ${escapeHtml(shortCat(c))}</button>`;
+    }).join('');
+    $$('.edit-user').forEach((b) => {
+      const on = b.dataset.editUser === sheetState.user;
+      b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('bg-white', on);
+      b.classList.toggle('shadow', on);
+    });
+  }
+
+  $('#sheet-categories').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-sheet-category]');
+    if (!btn) return;
+    sheetState.category = btn.dataset.sheetCategory;
+    drawSheetChoices();
+  });
+  $$('.edit-user').forEach((b) => b.addEventListener('click', () => {
+    sheetState.user = b.dataset.editUser;
+    drawSheetChoices();
+  }));
+  $('#edit-date').addEventListener('change', (event) => {
+    $('#edit-date-label').textContent = formatDate(event.target.value, 'ddmmyyyy');
+  });
+  $('#edit-date').addEventListener('click', (event) => {
+    try { if (event.target.showPicker) event.target.showPicker(); } catch { /* the native control opens itself */ }
+  });
+
+  $('#sheet-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const base = sheetState.base;
+    if (!base) return;
+    const errorEl = $('#edit-amount-error');
+    const paise = parseAmountInput($('#edit-amount').value);
+    errorEl.hidden = true;
+    if (paise === null) {
+      errorEl.textContent = 'Enter an amount like 480 or 1,250.50';
+      errorEl.hidden = false;
+      return;
+    }
+    if (paise > LIMITS.AMOUNT_MAX_PAISE) {
+      errorEl.textContent = 'That amount is too large. The limit is ₹1,00,00,000.';
+      errorEl.hidden = false;
+      return;
+    }
+    const description = $('#edit-description').value.replace(/\s+/g, ' ').trim();
+    const date = $('#edit-date').value;
+    const changes = {};
+    if (sheetState.category !== base.category) changes.category = sheetState.category;
+    if (paise !== base.amount_paise) changes.amount_paise = paise;
+    if (description && description !== base.description) changes.description = description;
+    if (isValidDate(date) && date !== base.expense_date) changes.expense_date = date;
+    if (sheetState.user !== base.user_name) changes.user_name = sheetState.user;
+    if (Object.keys(changes).length === 0) {
+      closeDialog('#sheet');
+      return;
+    }
+    const body = { ...changes, expected_version: base.version };
+    if (changes.amount_paise && changes.amount_paise > LIMITS.CONFIRM_ABOVE_PAISE) {
+      const ok = await confirmDialog(`Save ${formatMoney(changes.amount_paise)}?`, 'That is more than ₹1,00,000. Check the amount before saving.');
+      if (!ok) return;
+      body.confirm_large = true;
+    }
+    closeDialog('#sheet');
+    const { row, error } = await patchRow(base.id, body, changes);
+    if (row) {
+      const listed = applyRow(row);
+      render();
+      if (!listed) {
+        showToast(`Moved to ${formatDate(row.expense_date, 'short')}`, {
+          action: 'View',
+          onAction: () => { state.ui.anchor = row.expense_date; loadReport(); },
+        });
+      } else {
+        showToast('Saved');
+      }
+      return;
+    }
+    if (error.kind === 'http' && error.status === 409 && error.data && error.data.expense) {
+      applyRow(error.data.expense);
+      render();
+      openSheet(error.data.expense, { conflict: true });
+      loadReport();
+      return;
+    }
+    handleWriteError(error, base.id, base);
+  });
+
+  $('#sheet-delete').addEventListener('click', () => {
+    const base = sheetState.base;
+    closeDialog('#sheet');
+    if (base) deleteRow(base);
+  });
+
+  // ------------------------------------------------------------------
+  // Dialogs: Escape and a backdrop tap close them, and focus returns to the opener
+  // ------------------------------------------------------------------
+  const openers = new Map();
+  function openDialog(sel) {
+    if (!openers.has(sel)) openers.set(sel, document.activeElement);
+    $(sel).hidden = false;
+    const first = $(sel).querySelector('[role="dialog"] button, [role="dialog"] input');
+    if (first && sel !== '#sheet') first.focus({ preventScroll: true });
+  }
+  function closeDialog(sel) {
+    $(sel).hidden = true;
+    if (sel === '#sheet') {
+      state.ui.sheetId = null;
+      $('#sheet-conflict').hidden = true;
+    }
+    const opener = openers.get(sel);
+    openers.delete(sel);
+    if (opener && document.contains(opener) && opener.focus) opener.focus({ preventScroll: true });
+  }
+  document.addEventListener('click', (event) => {
+    const close = event.target.closest('[data-close]');
+    if (close) closeDialog(`#${close.dataset.close}`);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    for (const sel of ['#export-sheet', '#menu', '#sheet']) {
+      if (!$(sel).hidden) { closeDialog(sel); return; }
+    }
+    if (state.ui.trayId !== null) { state.ui.trayId = null; render(); }
+    if (!$('#draft-tray').hidden) { $('#draft-tray').hidden = true; $('#pill-category').setAttribute('aria-expanded', 'false'); }
+  });
+
+  // ------------------------------------------------------------------
+  // Header, menu and profile
+  // ------------------------------------------------------------------
+  function drawProfile() {
+    const p = state.profile;
+    const disc = $('#profile-disc');
+    if (p) {
+      disc.textContent = USER_META[p].initial;
+      disc.style.background = USER_META[p].color;
+      disc.style.color = USER_META[p].ink;
+    }
+    $('#profile-name').textContent = p || 'Choose';
+    $$('[data-menu-profile]').forEach((b) => {
+      const name = b.dataset.menuProfile;
+      const on = name === p;
+      b.innerHTML = `${personDisc(name, 'size-7 text-sm')}<span>${name}</span>`;
+      b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('border-slate-800', on);
+      b.classList.toggle('border-slate-200', !on);
+    });
+    const sw = $('#auto-add-switch');
+    sw.setAttribute('aria-checked', String(state.settings.autoAdd));
+    $('#auto-add-track').classList.toggle('bg-emerald-600', state.settings.autoAdd);
+    $('#auto-add-track').classList.toggle('bg-slate-300', !state.settings.autoAdd);
+    $('#auto-add-knob').style.transform = state.settings.autoAdd ? 'translateX(20px)' : '';
+  }
+
+  function setProfile(name) {
+    state.profile = name;
+    storageSet(STORAGE.user, name);
+    drawProfile();
+    updateDraft();
+  }
+
+  $('#profile-chip').addEventListener('click', () => { drawProfile(); openDialog('#menu'); });
+  $$('[data-menu-profile]').forEach((b) => b.addEventListener('click', () => setProfile(b.dataset.menuProfile)));
+  $('#auto-add-switch').addEventListener('click', () => {
+    state.settings.autoAdd = !state.settings.autoAdd;
+    storageSet(STORAGE.autoAdd, state.settings.autoAdd ? '1' : '0');
+    drawProfile();
+  });
+  $$('[data-welcome]').forEach((b) => b.addEventListener('click', () => {
+    setProfile(b.dataset.welcome);
+    $('#welcome').hidden = true;
+  }));
+  $('#sync-chip').addEventListener('click', () => {
+    flushOutbox();
+    const first = document.querySelector('[data-outbox]');
+    if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  $('#banner-action').addEventListener('click', () => window.location.reload());
+
+  // ------------------------------------------------------------------
+  // Period bar, filters, list actions
+  // ------------------------------------------------------------------
+  $$('.view-tab').forEach((b) => b.addEventListener('click', () => {
+    state.ui.view = b.dataset.view;
+    storageSet(STORAGE.view, state.ui.view);
+    loadReport();
+  }));
+  $('#prev-btn').addEventListener('click', () => { state.ui.anchor = shiftAnchor(state.ui.view, state.ui.anchor, -1); loadReport(); });
+  $('#next-btn').addEventListener('click', () => { state.ui.anchor = shiftAnchor(state.ui.view, state.ui.anchor, 1); loadReport(); });
+  $('#today-btn').addEventListener('click', () => { state.ui.anchor = istToday(); loadReport(); });
+  $('#explore-date').addEventListener('change', (event) => {
+    const value = event.target.value;
+    if (!isValidDate(value)) return;
+    state.ui.anchor = value;
+    loadReport();
+  });
+  $('#explore-date').addEventListener('click', (event) => {
+    try { if (event.target.showPicker) event.target.showPicker(); } catch { /* the native control opens itself */ }
+  });
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-retry]')) loadReport();
+  });
+
+  $('#filter-category').addEventListener('change', (event) => {
+    state.ui.filter.category = event.target.value || null;
+    render();
+  });
+  $('#review-chip').addEventListener('click', () => {
+    state.ui.filter.unverified = !state.ui.filter.unverified;
+    if (!state.ui.filter.unverified) state.ui.trayId = null;
+    render();
+  });
+  $$('.person-card').forEach((card) => card.addEventListener('click', () => toggleFilter('user', card.dataset.person)));
+  $$('.chart-tab').forEach((b) => b.addEventListener('click', () => {
+    state.ui.chartTab = b.dataset.chart;
+    render();
+  }));
+  $('#everyday-toggle').addEventListener('click', () => {
+    state.ui.everydayOnly = !state.ui.everydayOnly;
+    storageSet(STORAGE.everyday, state.ui.everydayOnly ? '1' : '0');
+    render();
+  });
+
+  document.addEventListener('click', (event) => {
+    const clear = event.target.closest('[data-clear-filter]');
+    if (clear) {
+      const key = clear.dataset.clearFilter;
+      if (key === 'all') state.ui.filter = { category: null, user: null, date: null, unverified: false };
+      else state.ui.filter[key] = key === 'unverified' ? false : null;
+      if (!state.ui.filter.unverified) state.ui.trayId = null;
+      render();
+    }
+  });
+  $('#filter-clear').addEventListener('click', () => {
+    state.ui.filter = { category: null, user: null, date: null, unverified: false };
+    state.ui.trayId = null;
+    render();
+  });
+
+  $('#expense-list').addEventListener('click', (event) => {
+    const li = event.target.closest('li');
+    if (!li) return;
+    const outboxId = li.dataset.outbox;
+    if (outboxId) {
+      const item = state.outbox.find((i) => i.client_id === outboxId);
+      const action = event.target.closest('[data-action]');
+      if (!item || !action) return;
+      if (action.dataset.action === 'outbox-discard') {
+        state.outbox = state.outbox.filter((i) => i !== item);
+        persistOutbox();
+        render();
+      } else if (action.dataset.action === 'outbox-edit') {
+        state.outbox = state.outbox.filter((i) => i !== item);
+        persistOutbox();
+        const p = item.payload;
+        state.draft = emptyDraft();
+        quickText.value = p.text || '';
+        Object.assign(state.draft, {
+          amountPaise: p.amount_paise, amountManual: Boolean(p.amount_paise),
+          category: p.category || null, categoryManual: Boolean(p.category),
+          date: p.expense_date, dateManual: true,
+          description: p.description || null, descriptionManual: Boolean(p.description),
+          spentBy: p.user_name, confirmLarge: Boolean(p.confirm_large),
+        });
+        updateDraft();
+        setDraftError(item.last_error || '');
+        render();
+        quickText.focus();
+      }
+      return;
+    }
+    const id = Number(li.dataset.expense);
+    const row = rowById(id);
+    if (!row) return;
+    const trayBtn = event.target.closest('[data-tray-category]');
+    if (trayBtn) {
+      changeCategory(row, trayBtn.dataset.trayCategory);
+      return;
+    }
+    const action = event.target.closest('[data-action]');
+    if (!action) return;
+    if (action.dataset.action === 'edit') openSheet(row);
+    if (action.dataset.action === 'category') {
+      state.ui.trayId = state.ui.trayId === id ? null : id;
+      render();
+      if (state.ui.trayId !== null) {
+        const tray = document.querySelector(`[data-expense="${id}"] .tray`);
+        if (tray) tray.scrollIntoView({ block: 'nearest' });
       }
     }
+  });
 
-    $('#sheet-categories').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-set-category]');
-      if (!btn || !state.editing) return;
-      const category = btn.dataset.setCategory;
-      patchExpense(state.editing.id, { category }, `Category set to ${category}`);
+  // A tap outside an open tray closes it.
+  document.addEventListener('pointerdown', (event) => {
+    if (state.ui.trayId === null || state.ui.filter.unverified) return;
+    if (event.target.closest(`[data-expense="${state.ui.trayId}"]`)) return;
+    if (event.target.closest('#toast')) return;
+    state.ui.trayId = null;
+    render();
+  });
+
+  // ------------------------------------------------------------------
+  // Export
+  // ------------------------------------------------------------------
+  const exportState = { mode: 'view', rows: null };
+
+  function drawExport() {
+    $$('[data-export-mode]').forEach((b) => {
+      const on = b.dataset.exportMode === exportState.mode;
+      b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('border-slate-800', on);
+      b.classList.toggle('border-slate-200', !on);
     });
-    $$('.edit-user').forEach((b) => b.addEventListener('click', () => {
-      if (!state.editing) return;
-      state.editing.user = b.dataset.editUser;
-      renderEditUser(state.editing.user);
-    }));
-    $('#sheet-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!state.editing) return;
-      const amount = Number($('#edit-amount').value);
-      const description = $('#edit-description').value.trim();
-      const expenseDate = $('#edit-date').value;
-      if (!(amount > 0)) { toast('Amount must be more than zero'); return; }
-      if (!description) { toast('Description cannot be empty'); return; }
-      if (!expenseDate) { toast('Pick a date'); return; }
-      patchExpense(state.editing.id, { amount, description, expense_date: expenseDate, user_name: state.editing.user }, 'Expense updated');
-    });
-    $$('[data-close-sheet]').forEach((el) => el.addEventListener('click', closeSheet));
-
-    // Confirm-then-delete
-    let confirmResolve = null;
-    function confirmDelete(expense) {
-      $('#confirm-text').textContent = `${expense.description} · ${fmt(expense.amount)} on ${friendlyDay(expense.expense_date)}. This can't be undone.`;
-      $('#confirm').hidden = false;
-      return new Promise((resolve) => { confirmResolve = resolve; });
-    }
-    $$('[data-confirm]').forEach((el) => el.addEventListener('click', () => {
-      $('#confirm').hidden = true;
-      if (confirmResolve) confirmResolve(el.dataset.confirm === 'ok');
-      confirmResolve = null;
-    }));
-
-    async function deleteExpense(expense) {
-      if (!(await confirmDelete(expense))) return;
-      try {
-        await api(`/expenses/${expense.id}`, { method: 'DELETE' });
-        state.expenses = state.expenses.filter((e) => e.id !== expense.id);
-        closeSheet();
-        renderExplorer();
-        toast('Expense deleted');
-      } catch (err) {
-        toast(err.message);
-      }
-    }
-    $('#sheet-delete').addEventListener('click', () => {
-      const expense = state.editing && findExpense(state.editing.id);
-      if (expense) deleteExpense(expense);
-    });
-
-    $('#expense-list').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-action]');
-      if (!btn) return;
-      const expense = findExpense(btn.dataset.id);
-      if (!expense) return;
-      if (btn.dataset.action === 'delete') deleteExpense(expense);
-      else openSheet(expense);
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      if (!$('#confirm').hidden) { $('#confirm').hidden = true; if (confirmResolve) confirmResolve(false); confirmResolve = null; }
-      else if (!sheet.hidden) closeSheet();
-    });
-
-    // ------------------------------------------------------------------
-    // Startup
-    // ------------------------------------------------------------------
-    $('#banner-action').addEventListener('click', () => window.location.reload());
-    window.addEventListener('online', () => { $('#banner').hidden = true; });
-    window.addEventListener('offline', () => showBanner('You are offline. Expenses will load when you reconnect.'));
-
-    // Keep "today" correct if the app stays open past midnight.
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible') return;
-      if (!entry.dateManual && !quickText.value.trim() && addDate.value !== todayStr()) setDate(addDate, todayStr());
-      loadExplorer();
-    });
-
-    if (typeof Chart !== 'undefined') {
-      Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-      Chart.defaults.color = '#666666';
-    }
-
-    if (state.profile) {
-      state.spentBy = state.profile;
+    $('#export-range').hidden = exportState.mode !== 'custom';
+    const go = $('#export-go');
+    const note = $('#export-note');
+    if (exportState.mode === 'view') {
+      const d = derived();
+      const rows = d.listRows.filter((r) => r.id !== null);
+      const left = d.listRows.length - rows.length;
+      exportState.rows = rows;
+      go.textContent = `Share or save ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`;
+      note.textContent = left ? `${left} ${left === 1 ? 'expense is' : 'expenses are'} still waiting to sync and left out.` : '';
+    } else if (exportState.rows) {
+      go.textContent = `Share or save ${exportState.rows.length} ${exportState.rows.length === 1 ? 'row' : 'rows'}`;
     } else {
-      state.spentBy = 'Husband';
-      $('#welcome').hidden = false;
+      go.textContent = 'Fetch rows';
+      note.textContent = '';
     }
-    renderPills();
-    renderViewTabs();
-    applyParse(null); // date defaults to today
-    loadExplorer();
+  }
 
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => { /* app works without offline caching */ });
-      });
+  $('#export-btn').addEventListener('click', () => {
+    exportState.mode = 'view';
+    exportState.rows = null;
+    const range = state.data.range;
+    $('#export-start').value = range.start;
+    $('#export-end').value = range.end;
+    drawExport();
+    openDialog('#export-sheet');
+  });
+  $$('[data-export-mode]').forEach((b) => b.addEventListener('click', () => {
+    exportState.mode = b.dataset.exportMode;
+    exportState.rows = null;
+    $('#export-note').textContent = '';
+    drawExport();
+  }));
+  for (const sel of ['#export-start', '#export-end']) {
+    $(sel).addEventListener('change', () => { exportState.rows = null; $('#export-note').textContent = ''; drawExport(); });
+  }
+
+  async function deliverCsv(rows, start, end) {
+    if (!rows.length) {
+      $('#export-note').textContent = 'Nothing to export for these dates.';
+      return;
     }
-  })();
+    const name = csvFileName(start, end);
+    const csv = toCsv(rows);
+    const file = new File([csv], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name });
+        closeDialog('#export-sheet');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    closeDialog('#export-sheet');
+  }
+
+  $('#export-go').addEventListener('click', async () => {
+    const note = $('#export-note');
+    if (exportState.mode === 'view') {
+      await deliverCsv(exportState.rows || [], state.data.range.start, state.data.range.end);
+      return;
+    }
+    const start = $('#export-start').value;
+    const end = $('#export-end').value;
+    if (exportState.rows) {
+      await deliverCsv(exportState.rows, start, end);
+      return;
+    }
+    if (!isValidDate(start) || !isValidDate(end) || start > end) {
+      note.textContent = 'Pick a start date on or before the end date.';
+      return;
+    }
+    if (diffDays(start, end) > LIMITS.MAX_RANGE_DAYS) {
+      note.textContent = `Pick at most ${LIMITS.MAX_RANGE_DAYS} days.`;
+      return;
+    }
+    $('#export-go').textContent = 'Fetching…';
+    try {
+      const { data } = await api(`/expenses?${new URLSearchParams({ start, end })}`);
+      exportState.rows = data.expenses;
+      note.textContent = data.expenses.length ? '' : 'Nothing to export for these dates.';
+    } catch (err) {
+      note.textContent = `Couldn't fetch the rows: ${err.message}`;
+    }
+    drawExport();
+  });
+
+  // ------------------------------------------------------------------
+  // Layout: only #scroll scrolls; the composer stays above the keyboard
+  // ------------------------------------------------------------------
+  const vv = window.visualViewport;
+  function syncViewport() {
+    if (!vv) return;
+    document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+    if (vv.offsetTop > 0) window.scrollTo(0, 0);
+  }
+  if (vv) {
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    syncViewport();
+  }
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--composer-h', `${$('#composer').offsetHeight}px`);
+    }).observe($('#composer'));
+  }
+
+  // ------------------------------------------------------------------
+  // Refresh triggers
+  // ------------------------------------------------------------------
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (state.voice.phase !== 'idle') sendVoice({ type: 'PAGE_HIDDEN' });
+      return;
+    }
+    flushOutbox();
+    if (Date.now() - state.data.fetchedAt > 15000) loadReport();
+    if (draftIsEmpty()) updateDraft();
+  });
+  window.addEventListener('online', () => {
+    $('#banner').hidden = true;
+    flushOutbox();
+    loadReport();
+  });
+  window.addEventListener('offline', () => showBanner('You are offline. New expenses stay on this phone and sync when you are back online.'));
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (state.ui.sheetId !== null || state.ui.trayId !== null) return;
+    loadReport();
+  }, 60000);
+  setInterval(() => {
+    if (state.outbox.some((i) => i.status === 'queued')) flushOutbox();
+  }, 30000);
+
+  // ------------------------------------------------------------------
+  // Startup
+  // ------------------------------------------------------------------
+  if (window.Chart) {
+    window.Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    window.Chart.defaults.color = '#666666';
+  }
+  if (!SR) {
+    state.ui.micMode = 'keyboard';
+    statusMessage = VOICE_MESSAGES.unsupported;
+  }
+  state.outbox = readOutbox();
+  if (!state.profile) $('#welcome').hidden = false;
+  drawProfile();
+  drawMic();
+  updateDraft();
+  loadReport();
+  flushOutbox();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works without offline caching */ });
+    });
+  }
   </script>
 </body>
 </html>

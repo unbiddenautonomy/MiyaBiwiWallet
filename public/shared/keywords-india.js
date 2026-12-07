@@ -99,7 +99,7 @@ export const INDIAN_KEYWORDS = {
     ],
     normal: [
       'nashta', 'nasta', 'khana', 'jaman', 'jamvanu', 'tiffin service', 'dhaba', 'bhojanalay', 'thela',
-      'lari', 'street food', 'roti', 'rotli', 'puri', 'poori', 'biryani', 'kebab', 'tikka', 'sweets',
+      'lari', 'street food', 'roti', 'rotli', 'puri', 'poori', 'sweets',
     ],
     weak: [],
   },

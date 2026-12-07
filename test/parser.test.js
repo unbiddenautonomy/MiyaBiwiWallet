@@ -5,9 +5,10 @@ import {
   categorize,
   cleanDescription,
   normalizeCategory,
+  PROTECTED_NUMBER_PHRASES,
   parseExpenseText,
   wordsToDigits,
-} from '../src/parser.js';
+} from '../public/shared/parser.js';
 
 const cases = [
   // [input, amount, description, category, dateOffset]
@@ -152,3 +153,133 @@ for (const [input, category] of indianCases) {
     assert.equal(parseExpenseText(input).category, category);
   });
 }
+
+// ---------------------------------------------------------------------------
+// Check 1: the parser rules of the Audit & Upgrade Blueprint.
+// [input, amount, description, category, flags]. Flags assert only what they name.
+// ---------------------------------------------------------------------------
+
+const AMB = { ambiguous: true };
+const CLEAR = { ambiguous: false };
+const blueprintCases = [
+  ['₹450 chai', 450, 'Chai', 'Dining Out'],
+  ['groceries 1,250.50', 1250.5, 'Groceries', 'Groceries'],
+  ['chai two fifty', 250, 'Chai', 'Dining Out'],
+  ['groceries twelve fifty', 1250, 'Groceries', 'Groceries'],
+  ['eleven ninety nine recharge', 1199, 'Recharge', 'Bills & Utilities'],
+  ['groceries twelve fifty point five zero', 1250.5, 'Groceries', 'Groceries'],
+  ['groceries 1250 point 50', 1250.5, 'Groceries', 'Groceries'],
+  ['one point five lakh deposit', 150000, 'Deposit', 'Home & Rent'],
+  ['five five zero petrol', 550, 'Petrol', 'Transport & Fuel'],
+  ['chai ५०', 50, 'Chai', 'Dining Out'],
+  ['Chai point 50', 50, 'Chai point', 'Dining Out'],
+  ['Dolo 650 30', 30, 'Dolo 650', 'Health & Medical', { ambiguous: true, candidates: [650, 30] }],
+  ['Paid 50 for Dolo 650', 50, 'Dolo 650', 'Health & Medical', AMB],
+  ['Swiggy 480 for 2', 480, 'Swiggy for 2', 'Dining Out', AMB],
+  ['Dinner 1200 for 4', 1200, 'Dinner for 4', 'Dining Out', AMB],
+  ['Order 4589123 swiggy 250', 250, '4589123 swiggy', 'Dining Out', CLEAR],
+  ['Sector 62 auto 40', 40, 'Sector 62 auto', 'Transport & Fuel', AMB],
+  ['bus 500 ticket 45', 45, 'Bus 500 ticket', 'Transport & Fuel', AMB],
+  ['Diwali 2026 sweets 800', 800, 'Diwali 2026 sweets', 'Dining Out', AMB],
+  ['rent 15000 dec 2026', 15000, 'Rent dec 2026', 'Home & Rent', CLEAR],
+  ['Rent 25000 for flat 302', 25000, 'Rent for flat 302', 'Home & Rent', CLEAR],
+  ['2 kg onions 80', 80, '2 kg onions', 'Groceries', CLEAR],
+  ['coffee at starbucks 10:30 am 420', 420, 'Coffee at starbucks', 'Dining Out', CLEAR],
+  ['Flight 6E 2045 seat 12 rs 5400', 5400, 'Flight 6E 2045 seat 12', 'Transport & Fuel', CLEAR],
+  ['5k run registration 800', 800, '5k run registration', 'Other', AMB],
+  ['Seven eleven 120', 120, 'Seven eleven', 'Other'],
+  ['Hundred feet road parking 30', 30, 'Hundred feet road parking', 'Transport & Fuel'],
+  ['One plus charger 900', 900, 'One plus charger', 'Shopping'],
+  ['Two wheeler service 500', 500, 'Two wheeler service', 'Other'],
+  ['five star 10', 10, 'Five star', 'Other'],
+  ['tea 20, biscuits 10', 30, 'Tea, biscuits', 'Groceries', { isSum: true, ambiguous: true }],
+  ['milk 60 and bread 45', 105, 'Milk and bread', 'Groceries', { isSum: true, ambiguous: true }],
+  ['Rs 20 tea, Rs 10 biscuit', 30, 'Tea, biscuit', 'Groceries', { isSum: true }],
+  ['auto 30 metro 40', 40, 'Auto 30 metro', 'Transport & Fuel', { ambiguous: true, candidates: [30, 40], sum: 70 }],
+  ['uber 230 tip 20', 20, 'Uber 230 tip', 'Transport & Fuel', { ambiguous: true, candidates: [230, 20], sum: 250 }],
+  ['Swiggy dinner 4 80', 80, 'Swiggy dinner 4', 'Dining Out', { ambiguous: true, joined: 480 }],
+  ['chai 2 50', 50, 'Chai 2', 'Dining Out', { ambiguous: true, joined: 250 }],
+  ['chai 2:50', 250, 'Chai', 'Dining Out', AMB],
+  ['chicken biryani 280', 280, 'Chicken biryani', 'Dining Out'],
+  ['mango shake 80', 80, 'Mango shake', 'Dining Out'],
+  ['gas 950', 950, 'Gas', 'Bills & Utilities'],
+  ['gas station 500', 500, 'Gas station', 'Transport & Fuel'],
+  ['maggi noodles 14', 14, 'Maggi noodles', 'Groceries'],
+  ['flowers 300', 300, 'Flowers', 'Other'],
+  ['burgers 250', 250, 'Burgers', 'Dining Out'],
+  ['chairs 4000', 4000, 'Chairs', 'Other'],
+  ['Swiggy 480 done', 480, 'Swiggy', 'Dining Out'],
+  ['Swiggy dinner 480 ok done', 480, 'Swiggy dinner', 'Dining Out'],
+  ['milk 60 and note', 60, 'Milk', 'Groceries'],
+  ['car service done 2500', 2500, 'Car service done', 'Transport & Fuel'],
+  ['car service done', null, 'Car service done', 'Transport & Fuel'],
+  ['500 work done', 500, 'Work', 'Other'],
+];
+
+for (const [input, amount, description, category, flags = {}] of blueprintCases) {
+  test(`blueprint parse: "${input}"`, () => {
+    const r = parseExpenseText(input);
+    assert.equal(r.amount, amount);
+    assert.equal(r.description, description);
+    assert.equal(r.category, category);
+    if ('ambiguous' in flags) assert.equal(r.amount_ambiguous, flags.ambiguous);
+    if ('candidates' in flags) assert.deepEqual(r.amount_candidates, flags.candidates);
+    if ('sum' in flags) assert.equal(r.amount_sum, flags.sum);
+    if ('joined' in flags) assert.equal(r.amount_joined, flags.joined);
+    if ('isSum' in flags) assert.equal(r.amount_is_sum, flags.isSum);
+  });
+}
+
+const preferCases = [
+  // [input, preferAmount, amount, description]
+  ['Dolo 650 30', 650, 650, 'Dolo 30'],
+  ['Dolo 650 30', 30, 30, 'Dolo 650'],
+  ['Dolo 650 30', 45, 30, 'Dolo 650'],
+  ['Swiggy dinner 4 80', 480, 480, 'Swiggy dinner'],
+  ['Swiggy dinner 4 80', 80, 80, 'Swiggy dinner 4'],
+  ['auto 30 metro 40', 70, 70, 'Auto metro'],
+  ['auto 30 metro 40', 30, 30, 'Auto metro 40'],
+  ['auto 30 metro 30', 30, 30, 'Auto 30 metro'],
+  ['tea 20, biscuits 10', 20, 20, 'Tea, biscuits 10'],
+  ['chai 2:50', 250, 250, 'Chai'],
+  ['Swiggy dinner 480', 500, 480, 'Swiggy dinner'],
+  ['uber 230 tip 20', 250, 250, 'Uber tip'],
+];
+
+for (const [input, preferAmount, amount, description] of preferCases) {
+  test(`preferAmount ${preferAmount} for "${input}"`, () => {
+    const r = parseExpenseText(input, { preferAmount });
+    assert.equal(r.amount, amount);
+    assert.equal(r.description, description);
+  });
+}
+
+test('the parse result always carries the amount fields', () => {
+  const empty = parseExpenseText('');
+  assert.deepEqual(
+    [empty.amount_candidates, empty.amount_sum, empty.amount_joined, empty.amount_ambiguous, empty.amount_is_sum],
+    [[], null, null, false, false],
+  );
+  const one = parseExpenseText('Swiggy dinner 480');
+  assert.deepEqual(
+    [one.amount_candidates, one.amount_sum, one.amount_joined, one.amount_ambiguous, one.amount_is_sum],
+    [[480], null, null, false, false],
+  );
+});
+
+test('protected number phrases stay words', () => {
+  assert.ok(PROTECTED_NUMBER_PHRASES.includes('seven eleven'));
+  assert.equal(wordsToDigits('One Plus charger'), 'One Plus charger');
+  assert.equal(wordsToDigits('fifty fifty split'), 'fifty fifty split');
+  assert.equal(wordsToDigits('two fifty for the four wheeler wash'), '250 for the four wheeler wash');
+});
+
+test('spoken decimals and digit runs', () => {
+  assert.equal(wordsToDigits('ninety nine point nine nine'), '99.99');
+  assert.equal(wordsToDigits('ten point zero five'), '10.05');
+  assert.equal(wordsToDigits('two point twenty five'), '2.25');
+  assert.equal(wordsToDigits('two thousand and fifty'), '2050');
+  assert.equal(wordsToDigits('twenty one'), '21');
+  assert.equal(wordsToDigits('Chai point 50'), 'Chai point 50');
+  assert.equal(parseExpenseText('petrol ૫૦૦').amount, 500);
+});
