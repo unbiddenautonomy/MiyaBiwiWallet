@@ -10,68 +10,98 @@ your two email addresses, so there's no login code to maintain.
 
 ## Features
 
-- **Husband / Wife switcher** in the top bar, remembered per phone. A "Spent by" toggle in the form lets
-  either person log for the other without changing their phone's default.
-- **Voice input** with the browser's Web Speech API (Chrome on Android, Safari on iOS), plus a text box
-  and a date picker that defaults to today (dates always show as dd/mm/yyyy). The mic keeps listening
-  through pauses: say **"full stop"**, **"comma"** or **"hyphen"** for punctuation, and **"done"** or
-  **"end note"** to finish (or tap the mic, or stay silent). Optional "Auto-add after voice" saves the
-  expense as soon as you finish.
-- **Live entry fields**: Amount, Category and Date fill in from your note as you type or speak (marked
-  ✨ from note). Change any of them and your value sticks; tap "↺ use note" to go back.
-- **Smart parsing** in the Worker: amounts like `480`, `₹1,200`, `rs.350`, `2.5k`, `1.5 lakh`,
-  `four hundred eighty`, `one fifty`; ignores quantities and times (`2 kg onions 80` → ₹80); understands
-  *today / yesterday / day before yesterday*.
+- **One composer at the bottom of the screen.** Type or speak a note like *"Swiggy dinner 480"*. A preview
+  pill above the field shows what will be saved: amount, category, date, who spent it and the
+  description. Tap any chip to change it; the person chip flips between Husband and Wife, so either of
+  you can log for the other. Each phone remembers whose it is (tap your name at the top to change it).
+  When a note holds more than one number (*"Dolo 650 30"*), the
+  app asks which amount you meant instead of guessing.
+- **Voice input** with the browser's Web Speech API. The mic keeps listening through pauses: say
+  **"full stop"**, **"comma"** or **"hyphen"** for punctuation, and **"done"** or **"end note"** to
+  finish (or tap the mic, or stay silent for about 4 seconds). Optional **Auto-add after voice** (in the
+  menu under your name) saves the expense by itself when the amount is clear.
+  - **iPhone:** the mic button works in **Safari**. Apple does not allow speech recognition inside a
+    Home Screen app, so there the button switches to a keyboard button: tap the field and use the
+    **mic key on the keyboard**.
+- **Works offline.** An expense added without a connection is kept on the phone, shown as "Waiting to
+  sync", and sent when you are back online. A retry can never create a second copy.
+- **Safe on two phones.** Editing an expense that the other phone changed in the meantime shows
+  "Changed on the other phone. Check and save again." instead of overwriting it. Deletes can be undone.
+- **Smart parsing**: amounts like `480`, `₹1,200`, `rs.350`, `2.5k`, `1.5 lakh`, `four eighty`,
+  `one fifty`; ignores quantities, times and phone numbers (`2 kg onions 80` → ₹80); understands
+  *today / yesterday / day before yesterday*. Dates always show as dd/mm/yyyy, in Indian time.
 - **Auto-categorization** into 9 categories using a weighted map of about 1,500 keywords, including 400+
-  Indian and global merchants and brands (Swiggy, Zomato, Blinkit, Zepto, Instamart, DMart, BigBasket, Uber, Ola, Rapido, Amazon,
-  Flipkart, Myntra, Apollo, 1mg, Netflix, BookMyShow, Jio, Airtel, BESCOM, Urban Company...), plus Indian
-  dishes, street food and mithai (pav bhaji, dhokla, kaju katli...), snack and chocolate brands (Toblerone,
-  Ferrero, Parle-G, Amul...) and Hindi/Gujarati names for produce and staples (bhindi, ringan, tameta,
-  kothmir, keri, toor dal...). Auto-picked
-  categories show a ✨ badge; tap the badge to change it in one tap.
-- **Explorer & Reports**: date picker with Day / Week (Mon–Sun) / Month tabs and prev/next arrows,
-  KPI cards (total, Husband, Wife), a category doughnut chart, a daily stacked bar chart by person,
-  and the itemized list grouped by day. Tap any expense to edit amount, description, date or person,
-  or delete it (with confirmation).
-- **Installable PWA** with offline app shell. API calls always go to the network.
+  Indian and global merchants and brands (Swiggy, Zomato, Blinkit, Zepto, DMart, Uber, Ola, Amazon, Apollo,
+  Netflix, Jio, BESCOM...), Indian dishes, street food and mithai, snack brands and Hindi/Gujarati names
+  for produce and staples. Auto-picked categories show a ✨ badge: tap it to confirm or change the
+  category in one tap, or tap **✨ to review** to go through them all.
+- **Reports** for a Day, Week (Mon–Sun) or Month: the total with a comparison to the same stretch of the
+  period before, the daily rate and where the month is heading, the split between Husband and Wife, a
+  chart by category and a chart by day against the previous period. Tap a bar or a person to filter the
+  list. **Everyday only** leaves rent and bills out of the numbers.
+- **CSV export** of the current view or any date range, ready for a spreadsheet.
+- **Installable PWA** with an offline app shell. Tailwind and Chart.js are served from the app itself, not
+  a CDN.
 
 ## Project structure
 
 ```
 .
-├── wrangler.toml          # Worker config: static assets, D1 binding, vars
-├── schema.sql             # D1 schema (applied automatically by the Worker on first use)
+├── wrangler.toml            # Worker config: static assets, D1 binding, vars
+├── schema.sql               # Migration 1: the base table
+├── migrations/
+│   └── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
 ├── src/
-│   ├── index.js           # Worker: REST API, CORS, schema bootstrap, static asset fallthrough
-│   ├── parser.js          # NLP amount/description/date parsing + keyword categorization
-│   └── keywords-india.js  # Hindi/Gujarati produce, Indian dishes, sweets and brands
-├── public/                # The PWA, served as static assets
-│   ├── index.html         # Single-page app (Tailwind CSS + Chart.js via CDN)
-│   ├── voice-commands.js  # Spoken commands: "full stop", "done" / "end note"
+│   ├── index.js             # Worker: REST API, validation, error codes, static asset fallthrough
+│   └── migrate.js           # Applies pending migrations once per Worker instance
+├── public/                  # The PWA, served as static assets
+│   ├── index.html           # Single-page app
+│   ├── shared/              # Plain ES modules used by the page, the Worker and the tests
+│   │   ├── constants.js     # Users, categories, limits, colours
+│   │   ├── parser.js        # Amount, description, date and category parsing
+│   │   ├── keywords-india.js
+│   │   ├── resolve.js       # One resolver for a new expense (page preview and server)
+│   │   ├── money.js         # Paise ↔ ₹ formatting and input parsing
+│   │   ├── dates.js         # IST dates, periods and comparisons
+│   │   ├── summary.js       # Totals by person, category and day
+│   │   ├── csv.js           # CSV export
+│   │   ├── voice-commands.js# Spoken punctuation and "done" / "end note"
+│   │   └── voice-machine.js # Dictation as a testable state machine
+│   ├── vendor/              # Tailwind browser build and Chart.js, pinned (npm run vendor)
 │   ├── manifest.json
-│   ├── sw.js              # Service worker (offline shell)
-│   ├── _headers           # Security and caching headers
+│   ├── sw.js                # Service worker (offline shell)
+│   ├── _headers             # Security and caching headers
 │   └── icons/
-├── test/
-│   ├── parser.test.js     # Parser and categorizer unit tests
-│   ├── api.test.js        # API tests against a real local D1 via Miniflare
-│   └── voice-commands.test.js
-└── .github/workflows/ci.yml   # Manual-only test workflow (ubuntu-latest)
+├── scripts/
+│   ├── vendor.mjs           # Copies the pinned Tailwind and Chart.js builds into public/vendor
+│   └── browser-check.mjs    # Playwright checks: sync, resilience, voice and layout
+├── test/                    # Node tests (npm test)
+└── .github/workflows/ci.yml # Manual-only test workflow (ubuntu-latest)
 ```
 
 ## API
 
 | Method | Path | Body / query | Notes |
 |---|---|---|---|
-| GET | `/api/expenses?start=YYYY-MM-DD&end=YYYY-MM-DD` | | Ordered by `expense_date DESC, id DESC`, with `total` and `totals_by_user` |
-| POST | `/api/expenses` | `{ text?, amount?, description?, category?, expense_date?, today?, user_name }` | Parses `text`; explicit fields win. No `category` → auto-categorized (`is_auto_categorized = 1`) |
-| PATCH | `/api/expenses/:id` | any of `{ category, amount, description, expense_date, user_name }` | Sets `is_auto_categorized = 0` |
-| DELETE | `/api/expenses/:id` | | |
+| GET | `/api/report?start=…&end=…` | optional `cmp_start`, `cmp_end`, `cmp_cut` | Rows of the period, its summary and the summary of the comparison period, in one snapshot |
+| GET | `/api/expenses?start=YYYY-MM-DD&end=YYYY-MM-DD` | | Ordered by `expense_date DESC, id DESC`, at most 400 days |
+| POST | `/api/expenses` | `{ client_id, user_name, text?, amount_paise?, description?, category?, expense_date?, today?, confirm_large? }` | Parses `text`; explicit fields win. 201 when created; 200 with `duplicate: true` when that `client_id` was already saved. No `category` → auto-categorized (✨) |
+| PATCH | `/api/expenses/:id` | any of `{ category, amount_paise, description, expense_date, user_name }`, plus `expected_version`, `confirm_category`, `confirm_large` | 409 `version_conflict` with the current row when the other phone changed it first. Only a chosen or confirmed category clears ✨ |
+| DELETE | `/api/expenses/:id` | | Soft delete |
+| POST | `/api/expenses/:id/restore` | | Undo a delete |
 | POST | `/api/parse` | `{ text, today? }` | Preview only, nothing saved |
 | GET | `/api/categories` | | Category and user lists |
-| GET | `/api/health` | | Row count and server date |
+| GET | `/api/health` | | Row count, IST date and schema version |
 
-`user_name` is `Husband` or `Wife`. Amounts are stored as integer paise to avoid rounding errors.
+`user_name` is `Husband` or `Wife`. Amounts are integer paise (`48000` is ₹480); the older `amount` field in
+rupees is still accepted. Amounts above ₹1,00,000 need `confirm_large: true`, and the ceiling is
+₹1,00,00,000.
+
+Errors come back as `{ error, code, field? }`. The codes are `invalid_json`, `unsupported_media_type`,
+`body_too_large`, `invalid_user`, `invalid_client_id`, `invalid_amount`, `amount_too_large`,
+`amount_needs_confirmation`, `amount_missing`, `invalid_category`, `invalid_date`, `invalid_text`,
+`invalid_description`, `invalid_range`, `invalid_id`, `invalid_version`, `nothing_to_update`,
+`version_conflict`, `not_found` and `method_not_allowed`.
 
 ## Deploy
 
@@ -86,7 +116,8 @@ Settings → Build**:
 
 Every push to `main` deploys. On the first deploy, Wrangler automatically creates the D1 database
 `miyabiwiwallet-db` and binds it as `DB` (no `database_id` needed in `wrangler.toml`). The Worker creates
-its tables on the first request.
+its tables on the first request and applies any new migration in `migrations/` by itself, so an update
+needs no manual database step.
 
 ### Option B: from your terminal
 
@@ -96,7 +127,7 @@ npx wrangler login
 npx wrangler deploy            # creates the D1 database on first run and deploys app + API
 ```
 
-Optional: apply the schema by hand (the Worker also does this automatically):
+Optional: apply the base schema by hand (the Worker does this and every later migration automatically):
 
 ```sh
 npm run db:remote              # wrangler d1 execute miyabiwiwallet-db --remote --file=./schema.sql
@@ -128,13 +159,27 @@ Open the URL, sign in once, then:
 
 On first open, pick whose phone it is. Voice input needs microphone permission the first time.
 
+On iPhone, the mic button listens only when the app is open in Safari. In the Home Screen app, tap the
+text field and use the mic key on the keyboard instead.
+
 ## Local development
 
 ```sh
 npm install
 npm run dev        # http://localhost:8787 with a local D1 database
-npm test           # parser unit tests + API tests on a local D1 (Miniflare)
+npm test           # all Node tests: parser, voice, shared modules and the API on a local D1 (Miniflare)
 ```
+
+Browser checks (sync, offline, voice and layout) run with Playwright against a fresh local database. They
+are not part of `npm test` and need Playwright installed on the machine:
+
+```sh
+npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"   # in one terminal
+node scripts/browser-check.mjs                             # in another
+```
+
+To update Tailwind or Chart.js, change the exact version in `package.json`, run `npm install` and
+`npm run vendor`, and update the two file names in `public/index.html` and `public/sw.js`.
 
 The app calls the API on the same origin (`/api/...`), so CORS isn't needed. To call the API from
 another origin during development, set `ALLOWED_ORIGINS` in `wrangler.toml` (comma-separated).
