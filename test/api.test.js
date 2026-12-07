@@ -2,6 +2,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Miniflare } from 'miniflare';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { addDays, istToday } from '../public/shared/dates.js';
+import { summarize } from '../public/shared/summary.js';
 
 let mf;
 const BASE = 'http://localhost';
@@ -16,7 +21,7 @@ before(async () => {
     ],
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
-    bindings: { APP_TIMEZONE: 'Asia/Kolkata', ALLOWED_ORIGINS: 'http://localhost:5173' },
+    bindings: { ALLOWED_ORIGINS: 'http://localhost:5173' },
   });
   await mf.ready;
 });
@@ -95,11 +100,14 @@ test('POST structured fields without text', async () => {
 });
 
 test('POST without expense_date uses the provided today plus the spoken offset', async () => {
+  const today = istToday();
   const { data } = await call('POST', '/api/expenses', {
-    text: 'yesterday uber 220', user_name: 'Husband', today: '2026-11-15',
+    text: 'yesterday uber 220', user_name: 'Husband', today,
   });
-  assert.equal(data.expense.expense_date, '2026-11-14');
+  assert.equal(data.expense.expense_date, addDays(today, -1));
   assert.equal(data.expense.category, 'Transport & Fuel');
+  // Dated near today, which can fall inside the December range below: remove it again.
+  assert.equal((await call('DELETE', `/api/expenses/${data.expense.id}`)).status, 200);
 });
 
 test('POST validation errors', async () => {
@@ -153,7 +161,7 @@ test('PATCH amount, description, date and user', async () => {
   assert.equal(data.expense.description, 'Petrol for the car');
   assert.equal(data.expense.expense_date, '2026-12-04');
   assert.equal(data.expense.user_name, 'Wife');
-  assert.equal(data.expense.is_auto_categorized, false);
+  assert.equal(data.expense.is_auto_categorized, true);
   assert.equal(data.expense.category, 'Transport & Fuel');
 });
 
@@ -196,4 +204,313 @@ test('unknown routes and methods', async () => {
   assert.equal((await call('GET', '/api/nope')).status, 404);
   assert.equal((await call('PUT', '/api/expenses')).status, 405);
   assert.equal((await call('GET', '/api/expenses/1')).status, 405);
+});
+
+// ---------------------------------------------------------------------------
+// Check 5: payload contract. New rows use January and February 2026, so the December totals
+// above do not move. Rows dated near today are deleted again before the test ends.
+// ---------------------------------------------------------------------------
+
+const BASE_CREATE = { user_name: 'Wife', expense_date: '2026-01-10' };
+const create = (body) => call('POST', '/api/expenses', { ...BASE_CREATE, ...body });
+
+async function expectError(promise, status, code, field) {
+  const res = await promise;
+  assert.equal(res.status, status, `status for ${code}: ${JSON.stringify(res.data)}`);
+  assert.equal(res.data.code, code);
+  assert.equal(typeof res.data.error, 'string');
+  if (field !== undefined) assert.equal(res.data.field, field);
+  return res;
+}
+
+async function rawPost(body, contentType = 'application/json') {
+  const res = await mf.dispatchFetch(`${BASE}/api/expenses`, {
+    method: 'POST',
+    headers: { 'Content-Type': contentType },
+    body,
+  });
+  const text = await res.text();
+  return { status: res.status, data: text ? JSON.parse(text) : null };
+}
+
+test('POST with a client_id is idempotent and the first write wins', async () => {
+  const id = 'A1B2C3D4-0000-4000-8000-00000000ABCD';
+  const first = await create({ client_id: id, text: 'chai 20' });
+  assert.equal(first.status, 201);
+  assert.equal(first.data.duplicate, false);
+  assert.equal(first.data.expense.client_id, id.toLowerCase());
+  assert.equal(first.data.expense.version, 1);
+  assert.equal(first.data.expense.amount_paise, 2000);
+  assert.equal(first.data.expense.amount, 20);
+  assert.equal(first.data.expense.deleted_at, null);
+
+  const again = await create({ client_id: id.toLowerCase(), text: 'coffee 999' });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.duplicate, true);
+  assert.equal(again.data.expense.id, first.data.expense.id);
+  assert.equal(again.data.expense.amount_paise, 2000);
+
+  const day = await call('GET', '/api/expenses?start=2026-01-10&end=2026-01-10');
+  assert.equal(day.data.expenses.filter((e) => e.client_id === id.toLowerCase()).length, 1);
+});
+
+test('POST rejects a malformed client_id', async () => {
+  await expectError(create({ client_id: 'abc', text: 'chai 20' }), 400, 'invalid_client_id', 'client_id');
+  await expectError(create({ client_id: 42, text: 'chai 20' }), 400, 'invalid_client_id', 'client_id');
+});
+
+test('POST rejects amounts of the wrong shape without coercing them', async () => {
+  for (const amount of ['0x10', [5], '1e3', 10.005, true, '12.345', '0', -5, 0]) {
+    await expectError(create({ amount, description: 'x' }), 400, 'invalid_amount', 'amount_paise');
+  }
+  for (const amountPaise of [12.5, 0, -5, '100', [100]]) {
+    await expectError(create({ amount_paise: amountPaise, description: 'x' }), 400, 'invalid_amount', 'amount_paise');
+  }
+});
+
+test('POST accepts the legacy amount string and prefers amount_paise', async () => {
+  const legacy = await create({ amount: '₹1,250.50', description: 'Groceries' });
+  assert.equal(legacy.status, 201);
+  assert.equal(legacy.data.expense.amount_paise, 125050);
+  const both = await create({ amount_paise: 4800, amount: 'junk', description: 'Tea' });
+  assert.equal(both.status, 201);
+  assert.equal(both.data.expense.amount_paise, 4800);
+});
+
+test('POST size rules: confirmation above ₹1,00,000 and a ₹1 crore ceiling', async () => {
+  const big = await expectError(create({ amount_paise: 458912300, description: 'Car' }), 422, 'amount_needs_confirmation', 'amount_paise');
+  assert.equal(big.data.amount_paise, 458912300);
+  const order = await expectError(create({ text: 'Order 4589123' }), 422, 'amount_needs_confirmation', 'amount_paise');
+  assert.equal(order.data.amount_paise, 458912300);
+  assert.equal((await create({ amount_paise: 458912300, description: 'Car', confirm_large: true })).status, 201);
+  assert.equal((await create({ amount_paise: 10000000, description: 'TV' })).status, 201);
+  await expectError(create({ amount_paise: 1000000001, description: 'x', confirm_large: true }), 400, 'amount_too_large', 'amount_paise');
+  assert.equal((await create({ amount_paise: 1000000000, description: 'House', confirm_large: true })).status, 201);
+});
+
+test('POST amount from text, and a missing amount', async () => {
+  await expectError(create({ text: 'Swiggy dinner' }), 422, 'amount_missing', 'amount_paise');
+  const order = await create({ text: 'Order 4589123 swiggy 250' });
+  assert.equal(order.status, 201);
+  assert.equal(order.data.expense.amount_paise, 25000);
+});
+
+test('POST validates user, date, text, description and category', async () => {
+  await expectError(create({ user_name: ['Wife'], text: 'chai 20' }), 400, 'invalid_user', 'user_name');
+  await expectError(create({ user_name: 'Guest', text: 'chai 20' }), 400, 'invalid_user', 'user_name');
+  await expectError(call('POST', '/api/expenses', { text: 'chai 20', expense_date: '2026-01-10' }), 400, 'invalid_user', 'user_name');
+  for (const date of ['9999-12-31', '2026-02-30', '2019-12-31', '10/01/2026', 20260110, addDays(istToday(), 2)]) {
+    await expectError(create({ text: 'chai 20', expense_date: date }), 400, 'invalid_date', 'expense_date');
+  }
+  const tomorrow = await create({ text: 'chai 20', expense_date: addDays(istToday(), 1) });
+  assert.equal(tomorrow.status, 201);
+  await expectError(create({ text: 42 }), 400, 'invalid_text', 'text');
+  await expectError(create({ text: 'chai 20', description: ['x'] }), 400, 'invalid_description', 'description');
+  await expectError(create({ text: 'chai 20', category: 'Snacks' }), 400, 'invalid_category', 'category');
+
+  const stale = await call('POST', '/api/expenses', { text: 'chai 20', user_name: 'Wife', today: '1999-01-01' });
+  assert.equal(stale.status, 201);
+  assert.equal(stale.data.expense.expense_date, istToday());
+  const nonsense = await call('POST', '/api/expenses', { text: 'yesterday chai 20', user_name: 'Wife', today: 'nonsense' });
+  assert.equal(nonsense.status, 201);
+  assert.equal(nonsense.data.expense.expense_date, addDays(istToday(), -1));
+
+  // These three are dated around today: remove them so no other test counts them.
+  for (const res of [tomorrow, stale, nonsense]) {
+    assert.equal((await call('DELETE', `/api/expenses/${res.data.expense.id}`)).status, 200);
+  }
+});
+
+test('POST stores an explicit description as typed, tidied only', async () => {
+  const res = await create({ amount_paise: 50000, description: '  Paid   the maid ' });
+  assert.equal(res.status, 201);
+  assert.equal(res.data.expense.description, 'Paid the maid');
+  assert.equal(res.data.expense.raw_text, null);
+});
+
+test('POST body limits and JSON shape', async () => {
+  const base = { ...BASE_CREATE, amount_paise: 100, text: '' };
+  const pad = 8192 - JSON.stringify(base).length;
+  const exact = JSON.stringify({ ...base, text: 'a'.repeat(pad) });
+  assert.equal(Buffer.byteLength(exact), 8192);
+  const ok = await rawPost(exact);
+  assert.equal(ok.status, 201);
+  assert.equal(ok.data.expense.raw_text.length, 500);
+
+  const over = JSON.stringify({ ...base, text: 'a'.repeat(pad + 1) });
+  assert.equal(Buffer.byteLength(over), 8193);
+  await expectError(rawPost(over), 413, 'body_too_large');
+
+  const rupees = '₹'.repeat(2731);
+  const wide = JSON.stringify({ ...BASE_CREATE, text: rupees });
+  assert.ok(wide.length < 8192 && Buffer.byteLength(wide) > 8192);
+  await expectError(rawPost(wide), 413, 'body_too_large');
+
+  await expectError(rawPost(JSON.stringify(base), 'text/plain'), 415, 'unsupported_media_type');
+  for (const body of ['{"user_name":', '[1,2]', 'null']) {
+    await expectError(rawPost(body), 400, 'invalid_json');
+  }
+});
+
+test('PATCH versions, keeps ✨ unless the category is set or confirmed, and reports conflicts', async () => {
+  const created = await create({ text: 'Zomato 350', expense_date: '2026-01-20' });
+  assert.equal(created.status, 201);
+  assert.equal(created.data.expense.is_auto_categorized, true);
+  assert.equal(created.data.expense.version, 1);
+  const path = `/api/expenses/${created.data.expense.id}`;
+
+  const amount = await call('PATCH', path, { amount_paise: 36000, expected_version: 1 });
+  assert.equal(amount.status, 200);
+  assert.equal(amount.data.expense.is_auto_categorized, true);
+  assert.equal(amount.data.expense.version, 2);
+
+  const conflict = await expectError(call('PATCH', path, { amount_paise: 99900, expected_version: 1 }), 409, 'version_conflict');
+  assert.equal(conflict.data.expense.version, 2);
+  assert.equal(conflict.data.expense.amount_paise, 36000);
+
+  const confirmed = await call('PATCH', path, { confirm_category: true, expected_version: 2 });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.data.expense.is_auto_categorized, false);
+  assert.equal(confirmed.data.expense.category, 'Dining Out');
+  assert.equal(confirmed.data.expense.version, 3);
+
+  const described = await call('PATCH', path, { description: 'Paid the maid' });
+  assert.equal(described.status, 200);
+  assert.equal(described.data.expense.description, 'Paid the maid');
+  assert.equal(described.data.expense.version, 4);
+
+  for (const body of [{}, { expected_version: 4 }, { confirm_category: 'yes' }]) {
+    await expectError(call('PATCH', path, body), 400, 'nothing_to_update');
+  }
+  await expectError(call('PATCH', path, { category: 'Other', expected_version: '4' }), 400, 'invalid_version', 'expected_version');
+  await expectError(call('PATCH', path, { amount_paise: 20000000 }), 422, 'amount_needs_confirmation', 'amount_paise');
+  await expectError(call('PATCH', path, { expense_date: '9999-12-31' }), 400, 'invalid_date', 'expense_date');
+  await expectError(call('PATCH', path, { description: null }), 400, 'invalid_description', 'description');
+  await expectError(call('PATCH', '/api/expenses/0', { category: 'Other' }), 400, 'invalid_id');
+  await expectError(call('PATCH', '/api/expenses/1.5', { category: 'Other' }), 400, 'invalid_id');
+
+  const second = await create({ text: 'Swiggy 220', expense_date: '2026-01-20' });
+  assert.equal(second.data.expense.is_auto_categorized, true);
+  const recat = await call('PATCH', `/api/expenses/${second.data.expense.id}`, { category: 'entertainment', expected_version: 1 });
+  assert.equal(recat.status, 200);
+  assert.equal(recat.data.expense.category, 'Entertainment');
+  assert.equal(recat.data.expense.is_auto_categorized, false);
+});
+
+test('DELETE is soft and restore brings the row back', async () => {
+  const created = await create({ text: 'Movie 500', expense_date: '2026-01-25' });
+  const { id } = created.data.expense;
+  const del = await call('DELETE', `/api/expenses/${id}`);
+  assert.equal(del.status, 200);
+  assert.deepEqual(del.data, { deleted: true, id });
+  const day = await call('GET', '/api/expenses?start=2026-01-25&end=2026-01-25');
+  assert.equal(day.data.expenses.some((e) => e.id === id), false);
+
+  await expectError(call('DELETE', `/api/expenses/${id}`), 404, 'not_found');
+  await expectError(call('PATCH', `/api/expenses/${id}`, { category: 'Other' }), 404, 'not_found');
+
+  const restored = await call('POST', `/api/expenses/${id}/restore`);
+  assert.equal(restored.status, 200);
+  assert.equal(restored.data.expense.deleted_at, null);
+  assert.equal(restored.data.expense.version, 3);
+  const again = await call('POST', `/api/expenses/${id}/restore`);
+  assert.equal(again.status, 200);
+  assert.equal(again.data.expense.version, 3);
+
+  await expectError(call('POST', '/api/expenses/999999/restore'), 404, 'not_found');
+  await expectError(call('GET', `/api/expenses/${id}/restore`), 405, 'method_not_allowed');
+
+  const health = await call('GET', '/api/health');
+  assert.equal(health.data.schema_version, 2);
+});
+
+test('GET /api/report returns the period, its totals and the period before', async () => {
+  const seed = [
+    { user_name: 'Husband', description: 'Rent', amount_paise: 2500000, category: 'Home & Rent', expense_date: '2026-02-01' },
+    { user_name: 'Wife', description: 'Chai', amount_paise: 2000, category: 'Dining Out', expense_date: '2026-02-01' },
+    { user_name: 'Wife', description: 'Zepto', amount_paise: 125050, category: 'Groceries', expense_date: '2026-02-03' },
+    { user_name: 'Husband', description: 'Swiggy', amount_paise: 48000, category: 'Dining Out', expense_date: '2026-01-03' },
+    { user_name: 'Wife', description: 'Wifi', amount_paise: 99900, category: 'Bills & Utilities', expense_date: '2026-01-20' },
+  ];
+  for (const body of seed) assert.equal((await call('POST', '/api/expenses', body)).status, 201);
+  const gone = await call('POST', '/api/expenses', { user_name: 'Wife', description: 'Gone', amount_paise: 77700, expense_date: '2026-02-02' });
+  assert.equal((await call('DELETE', `/api/expenses/${gone.data.expense.id}`)).status, 200);
+
+  const full = await call('GET', '/api/report?start=2026-02-01&end=2026-02-28&cmp_start=2026-01-01&cmp_end=2026-01-31&cmp_cut=2026-01-07');
+  assert.equal(full.status, 200);
+  assert.equal(full.data.expenses.length, 3);
+  assert.deepEqual(full.data.summary, summarize(full.data.expenses));
+  assert.equal(full.data.summary.total_paise, 2627050);
+  assert.equal(full.data.summary.fixed_paise, 2500000);
+  assert.equal(full.data.previous.to_date.end, '2026-01-07');
+  assert.equal(full.data.previous.to_date.summary.total_paise, 48000);
+  const january = await call('GET', '/api/expenses?start=2026-01-01&end=2026-01-31');
+  assert.deepEqual(full.data.previous.summary, summarize(january.data.expenses));
+  assert.deepEqual(full.data.previous.range, { start: '2026-01-01', end: '2026-01-31' });
+
+  const noCut = await call('GET', '/api/report?start=2026-02-01&end=2026-02-28&cmp_start=2026-01-01&cmp_end=2026-01-31');
+  assert.equal(noCut.data.previous.to_date, null);
+  const alone = await call('GET', '/api/report?start=2026-02-01&end=2026-02-28');
+  assert.equal(alone.data.previous, null);
+  assert.match(alone.data.today, /^\d{4}-\d{2}-\d{2}$/);
+
+  const bad = [
+    'start=2026-02-01&end=2026-02-28&cmp_start=2026-01-01&cmp_end=2026-02-01',
+    'start=2026-02-01&end=2026-02-28&cmp_start=2026-01-01',
+    'start=2026-02-01&end=2026-02-28&cmp_cut=2026-01-07',
+    'start=2026-02-01&end=2026-02-28&cmp_start=2026-01-01&cmp_end=2026-01-31&cmp_cut=2026-02-01',
+    'start=2026-02-28&end=2026-02-01',
+    'start=2026-02-30&end=2026-02-28',
+    'start=2024-01-01&end=2026-02-28',
+    'end=2026-02-28',
+  ];
+  for (const query of bad) await expectError(call('GET', `/api/report?${query}`), 400, 'invalid_range');
+});
+
+test('migrations upgrade a database from before this release, once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mbw-d1-'));
+  const options = {
+    modules: true,
+    scriptPath: 'src/index.js',
+    modulesRules: [
+      { type: 'ESModule', include: ['**/*.js'] },
+      { type: 'Text', include: ['**/*.sql'] },
+    ],
+    compatibilityDate: '2026-07-01',
+    d1Databases: ['DB'],
+    d1Persist: dir,
+  };
+  const statements = readFileSync('schema.sql', 'utf8')
+    .split('\n').filter((line) => !line.trim().startsWith('--')).join('\n')
+    .split(';').map((s) => s.trim()).filter(Boolean);
+  const health = async (m) => {
+    const res = await m.dispatchFetch(`${BASE}/api/health`);
+    return res.json();
+  };
+  try {
+    const first = new Miniflare(options);
+    const db = await first.getD1Database('DB');
+    for (const stmt of statements) await db.prepare(stmt).run();
+    await db.prepare(`INSERT INTO expenses (user_name, description, amount_paise, category, expense_date)
+                      VALUES ('Wife', 'Old row', 12000, 'Other', '2026-01-02')`).run();
+    const h1 = await health(first);
+    assert.equal(h1.schema_version, 2);
+    assert.equal(h1.expenses, 1);
+    const versions = await db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
+    assert.deepEqual(versions.results.map((r) => r.version), [1, 2]);
+    const old = await db.prepare('SELECT version, client_id, deleted_at FROM expenses').first();
+    assert.deepEqual(old, { version: 1, client_id: null, deleted_at: null });
+    await first.dispose();
+
+    const second = new Miniflare(options);
+    const h2 = await health(second);
+    assert.equal(h2.schema_version, 2);
+    assert.equal(h2.expenses, 1);
+    const db2 = await second.getD1Database('DB');
+    const after = await db2.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
+    assert.deepEqual(after.results, versions.results);
+    await second.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

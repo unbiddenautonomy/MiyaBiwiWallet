@@ -1,6 +1,8 @@
--- MiyaBiwiWallet D1 schema.
--- Idempotent: safe to run any number of times. The Worker also applies it automatically on first use.
--- Manual apply: npx wrangler d1 execute miyabiwiwallet-db --remote --file=./schema.sql
+-- MiyaBiwiWallet D1 schema, migration 1.
+-- Later changes live in migrations/ (0002_sync_fields.sql adds client_id, version and deleted_at).
+-- The Worker applies every migration automatically on first use and records each one in
+-- schema_migrations (src/migrate.js), so no manual step is needed.
+-- This file is idempotent: safe to run any number of times.
 
 CREATE TABLE IF NOT EXISTS expenses (
   id                  INTEGER PRIMARY KEY AUTOINCREMENT,
