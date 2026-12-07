@@ -33,20 +33,34 @@ your two email addresses, so there's no login code to maintain.
 - **Auto-categorization** into 9 categories using a weighted map of about 1,500 keywords, including 400+
   Indian and global merchants and brands (Swiggy, Zomato, Blinkit, Zepto, DMart, Uber, Ola, Amazon, Apollo,
   Netflix, Jio, BESCOM...), Indian dishes, street food and mithai, snack brands and Hindi/Gujarati names
-  for produce and staples. Auto-picked categories show a ✨ badge: tap it to confirm or change the
-  category in one tap, or tap **✨ to review** to go through them all.
-- **Reports** for a Day, Week (Mon–Sun) or Month: the total with a comparison to the same stretch of the
+  for produce and staples. Auto-picked categories are marked **Suggested** with an amber dot: tap the
+  category to confirm or change it in one tap, or tap **to review** to go through them all.
+- **Spending** for a Day, Week (Mon–Sun) or Month: the total with a comparison to the same stretch of the
   period before, the daily rate and where the month is heading, the split between Husband and Wife, a
-  chart by category and a chart by day against the previous period. Tap a bar or a person to filter the
-  list. **Everyday only** leaves rent and bills out of the numbers.
+  chart by category and a chart by day against the previous period. **Everyday only** leaves rent and
+  bills out of the numbers.
+- **Interactive charts.** Hover, or drag a finger across a chart, and the figures above it follow: the
+  category or day, its total and each person's share. Tap a bar to filter the list (it stays where it is,
+  with **See list** and **Clear** under the chart), tap **Husband** or **Wife** in the legend to see one
+  person only, and hide or show the previous period's line.
+- **Analytics** (the second tab at the top). Enter each of your monthly take-home pay once, and one-off
+  earnings such as a bonus when they come in. For any month the tab shows:
+  - what you saved and your savings rate, or for the month in progress what you are on track to save,
+    with a projected month-end spend that blends this month's pace with your usual one;
+  - **safe to spend each day**: what everyday spending can run at for the rest of the month after the
+    bills still to come and your savings goal;
+  - a monthly **savings goal** and how far ahead or behind you are;
+  - plain-language notes on what stands out (categories running above or below usual for this point in
+    the month, weekends against weekdays, the biggest expense);
+  - the last 6 months of income against spending (tap a month to open it);
+  - categories against your usual by this point in the month (tap one to open its expenses);
+  - who earns and who spends, and your average everyday spending on each day of the week.
+
+  A changed salary counts from the month you change it in, so earlier months keep the old amount. **Stop
+  after** ends a salary after a month; **Delete** removes it from every month.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
-- **A theme for each of you**, picked by whose phone it is: Straw Hat on Husband's phone (Luffy red bar,
-  straw yellow for what is selected, navy panels) and Hunger Games on Wife's phone (coal and ash with
-  fire orange). Both are plain flat colours with square-cut panels, Cinzel serif headings and casino chips
-  for the mic and Add buttons. In the data, Husband is Straw Hat red with a straw ring and Wife is fire
-  orange with a coal ring, in the charts, the split bar and the person discs.
-- **Installable PWA** with an offline app shell. Tailwind, Chart.js and the heading font are served from the
-  app itself, not a CDN.
+- **Installable PWA** with an offline app shell. Tailwind, Chart.js and the two typefaces (Figtree for
+  text, Bricolage Grotesque for headings and figures) are served from the app itself, not a CDN.
 
 ## Project structure
 
@@ -55,7 +69,8 @@ your two email addresses, so there's no login code to maintain.
 ├── wrangler.toml            # Worker config: static assets, D1 binding, vars
 ├── schema.sql               # Migration 1: the base table
 ├── migrations/
-│   └── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
+│   ├── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
+│   └── 0003_income.sql      # Migration 3: incomes and settings (savings goal)
 ├── src/
 │   ├── index.js             # Worker: REST API, validation, error codes, static asset fallthrough
 │   └── migrate.js           # Applies pending migrations once per Worker instance
@@ -69,17 +84,18 @@ your two email addresses, so there's no login code to maintain.
 │   │   ├── money.js         # Paise ↔ ₹ formatting and input parsing
 │   │   ├── dates.js         # IST dates, periods and comparisons
 │   │   ├── summary.js       # Totals by person, category and day
+│   │   ├── analytics.js     # Savings, projection, safe daily spend, usual, insights
 │   │   ├── csv.js           # CSV export
 │   │   ├── voice-commands.js# Spoken punctuation and "done" / "end note"
 │   │   └── voice-machine.js # Dictation as a testable state machine
-│   ├── vendor/              # Tailwind browser build, Chart.js and the Cinzel font, pinned (npm run vendor)
+│   ├── vendor/              # Tailwind, Chart.js and the fonts, pinned (npm run vendor)
 │   ├── manifest.json
 │   ├── sw.js                # Service worker (offline shell)
 │   ├── _headers             # Security and caching headers
 │   └── icons/
 ├── scripts/
-│   ├── vendor.mjs           # Copies the pinned Tailwind and Chart.js builds into public/vendor
-│   └── browser-check.mjs    # Playwright checks: sync, resilience, voice and layout
+│   ├── vendor.mjs           # Copies the pinned Tailwind, Chart.js and font files into public/vendor
+│   └── browser-check.mjs    # Playwright checks: sync, resilience, voice, layout, charts and Analytics
 ├── test/                    # Node tests (npm test)
 └── .github/workflows/ci.yml # Manual-only test workflow (ubuntu-latest)
 ```
@@ -90,11 +106,17 @@ your two email addresses, so there's no login code to maintain.
 |---|---|---|---|
 | GET | `/api/report?start=…&end=…` | optional `cmp_start`, `cmp_end`, `cmp_cut` | Rows of the period, its summary and the summary of the comparison period, in one snapshot |
 | GET | `/api/expenses?start=YYYY-MM-DD&end=YYYY-MM-DD` | | Ordered by `expense_date DESC, id DESC`, at most 400 days |
-| POST | `/api/expenses` | `{ client_id, user_name, text?, amount_paise?, description?, category?, expense_date?, today?, confirm_large? }` | Parses `text`; explicit fields win. 201 when created; 200 with `duplicate: true` when that `client_id` was already saved. No `category` → auto-categorized (✨) |
-| PATCH | `/api/expenses/:id` | any of `{ category, amount_paise, description, expense_date, user_name }`, plus `expected_version`, `confirm_category`, `confirm_large` | 409 `version_conflict` with the current row when the other phone changed it first. Only a chosen or confirmed category clears ✨ |
+| POST | `/api/expenses` | `{ client_id, user_name, text?, amount_paise?, description?, category?, expense_date?, today?, confirm_large? }` | Parses `text`; explicit fields win. 201 when created; 200 with `duplicate: true` when that `client_id` was already saved. No `category` → auto-categorized (shown as Suggested) |
+| PATCH | `/api/expenses/:id` | any of `{ category, amount_paise, description, expense_date, user_name }`, plus `expected_version`, `confirm_category`, `confirm_large` | 409 `version_conflict` with the current row when the other phone changed it first. Only a chosen or confirmed category clears the Suggested mark |
 | DELETE | `/api/expenses/:id` | | Soft delete |
 | POST | `/api/expenses/:id/restore` | | Undo a delete |
 | POST | `/api/parse` | `{ text, today? }` | Preview only, nothing saved |
+| GET | `/api/analytics?month=YYYY-MM` | defaults to this month | Everything the Analytics tab shows for that month, and the income entries that count in it |
+| GET | `/api/incomes` | | Every income entry |
+| POST | `/api/incomes` | `{ client_id?, user_name, kind, amount_paise, start, description? }` | `kind` is `monthly` (`start` is `YYYY-MM`) or `one_off` (`start` is `YYYY-MM-DD`) |
+| PATCH | `/api/incomes/:id` | any of `{ amount_paise, description, user_name, start, end_month }`, plus `expected_version`, `from_month` | `from_month` after the first month keeps earlier months as they were; `end_month` stops a monthly entry after that month (`null` restarts it) |
+| DELETE | `/api/incomes/:id` | | Soft delete |
+| GET, PUT | `/api/settings` | `{ savings_goal_paise }` | The monthly savings goal; `null` removes it |
 | GET | `/api/categories` | | Category and user lists |
 | GET | `/api/health` | | Row count, IST date and schema version |
 
@@ -105,8 +127,8 @@ rupees is still accepted. Amounts above ₹1,00,000 need `confirm_large: true`, 
 Errors come back as `{ error, code, field? }`. The codes are `invalid_json`, `unsupported_media_type`,
 `body_too_large`, `invalid_user`, `invalid_client_id`, `invalid_amount`, `amount_too_large`,
 `amount_needs_confirmation`, `amount_missing`, `invalid_category`, `invalid_date`, `invalid_text`,
-`invalid_description`, `invalid_range`, `invalid_id`, `invalid_version`, `nothing_to_update`,
-`version_conflict`, `not_found` and `method_not_allowed`.
+`invalid_description`, `invalid_range`, `invalid_id`, `invalid_version`, `invalid_kind`, `invalid_month`,
+`invalid_end`, `nothing_to_update`, `version_conflict`, `not_found` and `method_not_allowed`.
 
 ## Deploy
 
@@ -175,7 +197,7 @@ npm run dev        # http://localhost:8787 with a local D1 database
 npm test           # all Node tests: parser, voice, shared modules and the API on a local D1 (Miniflare)
 ```
 
-Browser checks (sync, offline, voice and layout) run with Playwright against a fresh local database. They
+Browser checks (sync, offline, voice, layout, charts and Analytics) run with Playwright against a fresh local database. They
 are not part of `npm test` and need Playwright installed on the machine:
 
 ```sh
@@ -183,7 +205,8 @@ npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"   # in one terminal
 node scripts/browser-check.mjs                             # in another
 ```
 
-To update Tailwind, Chart.js or the Cinzel font, change the exact version in `package.json`, run
+To update Tailwind, Chart.js or a font (`@fontsource-variable/figtree`,
+`@fontsource-variable/bricolage-grotesque`), change the exact version in `package.json`, run
 `npm install` and `npm run vendor`, and update the file names in `public/index.html` and `public/sw.js`.
 
 The app calls the API on the same origin (`/api/...`), so CORS isn't needed. To call the API from

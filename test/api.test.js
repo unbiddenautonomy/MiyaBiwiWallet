@@ -421,7 +421,7 @@ test('DELETE is soft and restore brings the row back', async () => {
   await expectError(call('GET', `/api/expenses/${id}/restore`), 405, 'method_not_allowed');
 
   const health = await call('GET', '/api/health');
-  assert.equal(health.data.schema_version, 2);
+  assert.equal(health.data.schema_version, 3);
 });
 
 test('GET /api/report returns the period, its totals and the period before', async () => {
@@ -494,17 +494,17 @@ test('migrations upgrade a database from before this release, once', async () =>
     await db.prepare(`INSERT INTO expenses (user_name, description, amount_paise, category, expense_date)
                       VALUES ('Wife', 'Old row', 12000, 'Other', '2026-01-02')`).run();
     const h1 = await health(first);
-    assert.equal(h1.schema_version, 2);
+    assert.equal(h1.schema_version, 3);
     assert.equal(h1.expenses, 1);
     const versions = await db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
-    assert.deepEqual(versions.results.map((r) => r.version), [1, 2]);
+    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3]);
     const old = await db.prepare('SELECT version, client_id, deleted_at FROM expenses').first();
     assert.deepEqual(old, { version: 1, client_id: null, deleted_at: null });
     await first.dispose();
 
     const second = new Miniflare(options);
     const h2 = await health(second);
-    assert.equal(h2.schema_version, 2);
+    assert.equal(h2.schema_version, 3);
     assert.equal(h2.expenses, 1);
     const db2 = await second.getD1Database('DB');
     const after = await db2.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
@@ -513,4 +513,85 @@ test('migrations upgrade a database from before this release, once', async () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('income entries: monthly and one-off, validation, edits from a month, stop and delete', async () => {
+  const salary = await call('POST', '/api/incomes', { user_name: 'Husband', kind: 'monthly', amount_paise: 6_000_000, start: '2026-01' });
+  assert.equal(salary.status, 201);
+  assert.deepEqual(
+    { kind: salary.data.income.kind, start: salary.data.income.start_date, end: salary.data.income.end_date, description: salary.data.income.description },
+    { kind: 'monthly', start: '2026-01-01', end: null, description: 'Salary' },
+  );
+  const clientId = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+  const bonus = await call('POST', '/api/incomes', { client_id: clientId, user_name: 'wife', kind: 'one_off', amount_paise: 1_000_000, start: '2026-03-05', description: '  Diwali   bonus ' });
+  assert.equal(bonus.status, 201);
+  assert.equal(bonus.data.income.user_name, 'Wife');
+  assert.equal(bonus.data.income.description, 'Diwali bonus');
+  const again = await call('POST', '/api/incomes', { client_id: clientId, user_name: 'Wife', kind: 'one_off', amount_paise: 5, start: '2026-03-06' });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.duplicate, true);
+  assert.equal(again.data.income.id, bonus.data.income.id);
+
+  await expectError(call('POST', '/api/incomes', { user_name: 'Husband', kind: 'weekly', amount_paise: 100, start: '2026-01' }), 400, 'invalid_kind');
+  await expectError(call('POST', '/api/incomes', { user_name: 'Husband', kind: 'monthly', amount_paise: '100', start: '2026-01' }), 400, 'invalid_amount');
+  await expectError(call('POST', '/api/incomes', { user_name: 'Husband', kind: 'monthly', amount_paise: 100, start: '2026-1' }), 400, 'invalid_month');
+  await expectError(call('POST', '/api/incomes', { user_name: 'Husband', kind: 'monthly', amount_paise: 100, start: '2099-01' }), 400, 'invalid_month');
+  await expectError(call('POST', '/api/incomes', { user_name: 'Husband', kind: 'one_off', amount_paise: 100, start: '2099-01-01' }), 400, 'invalid_date');
+  await expectError(call('POST', '/api/incomes', { user_name: 'Someone', kind: 'one_off', amount_paise: 100, start: '2026-01-01' }), 400, 'invalid_user');
+
+  // A raise from June keeps January to May at the old amount.
+  const raise = await call('PATCH', `/api/incomes/${salary.data.income.id}`, { amount_paise: 7_000_000, from_month: '2026-06', expected_version: 1 });
+  assert.equal(raise.status, 200);
+  assert.deepEqual([raise.data.previous.start_date, raise.data.previous.end_date, raise.data.previous.amount_paise], ['2026-01-01', '2026-05-01', 6_000_000]);
+  assert.deepEqual([raise.data.income.start_date, raise.data.income.end_date, raise.data.income.amount_paise], ['2026-06-01', null, 7_000_000]);
+  await expectError(call('PATCH', `/api/incomes/${salary.data.income.id}`, { amount_paise: 1, expected_version: 1 }), 409, 'version_conflict');
+
+  const newer = raise.data.income.id;
+  await expectError(call('PATCH', `/api/incomes/${newer}`, { end_month: '2026-02' }), 400, 'invalid_end');
+  const stopped = await call('PATCH', `/api/incomes/${newer}`, { end_month: '2026-09' });
+  assert.equal(stopped.data.income.end_date, '2026-09-01');
+  const resumed = await call('PATCH', `/api/incomes/${newer}`, { end_month: null });
+  assert.equal(resumed.data.income.end_date, null);
+  await expectError(call('PATCH', `/api/incomes/${bonus.data.income.id}`, { end_month: '2026-09' }), 400, 'invalid_end');
+  await expectError(call('PATCH', `/api/incomes/${bonus.data.income.id}`, {}), 400, 'nothing_to_update');
+
+  const list = await call('GET', '/api/incomes');
+  assert.equal(list.data.incomes.length, 3);
+  const del = await call('DELETE', `/api/incomes/${bonus.data.income.id}`);
+  assert.equal(del.status, 200);
+  await expectError(call('DELETE', `/api/incomes/${bonus.data.income.id}`), 404, 'not_found');
+  assert.equal((await call('GET', '/api/incomes')).data.incomes.length, 2);
+  await expectError(call('PUT', '/api/incomes'), 405, 'method_not_allowed');
+});
+
+test('savings goal setting and the analytics report', async () => {
+  assert.deepEqual((await call('GET', '/api/settings')).data, { savings_goal_paise: null });
+  assert.deepEqual((await call('PUT', '/api/settings', { savings_goal_paise: 2_000_000 })).data, { savings_goal_paise: 2_000_000 });
+  assert.deepEqual((await call('GET', '/api/settings')).data, { savings_goal_paise: 2_000_000 });
+  await expectError(call('PUT', '/api/settings', { savings_goal_paise: -5 }), 400, 'invalid_amount');
+  await expectError(call('PUT', '/api/settings', {}), 400, 'nothing_to_update');
+
+  await call('POST', '/api/expenses', { user_name: 'Wife', text: 'Zepto groceries 1500', expense_date: '2026-05-10' });
+  await call('POST', '/api/expenses', { user_name: 'Husband', amount_paise: 2_500_000, description: 'Rent', category: 'Home & Rent', expense_date: '2026-05-01' });
+  const { status, data } = await call('GET', '/api/analytics?month=2026-05');
+  assert.equal(status, 200);
+  assert.equal(data.month, '2026-05-01');
+  assert.equal(data.status, 'past');
+  assert.equal(data.income.total_paise, 6_000_000);
+  assert.ok(data.spend.total_paise >= 2_650_000);
+  assert.equal(data.saved_paise, data.income.total_paise - data.spend.total_paise);
+  assert.equal(data.goal.paise, 2_000_000);
+  assert.equal(data.history.length, 6);
+  assert.equal(data.history[5].month, '2026-05-01');
+  assert.deepEqual(data.incomes.map((i) => [i.kind, i.start_date, i.end_date]), [['monthly', '2026-01-01', '2026-05-01']]);
+  assert.equal(data.top[0].description, 'Rent');
+  assert.ok(data.insights.length >= 1);
+  assert.deepEqual((await call('PUT', '/api/settings', { savings_goal_paise: null })).data, { savings_goal_paise: null });
+
+  const current = await call('GET', '/api/analytics');
+  assert.equal(current.status, 200);
+  assert.equal(current.data.status, 'current');
+  await expectError(call('GET', '/api/analytics?month=2099-01'), 400, 'invalid_month');
+  await expectError(call('GET', '/api/analytics?month=May'), 400, 'invalid_month');
+  await expectError(call('POST', '/api/analytics'), 405, 'method_not_allowed');
 });

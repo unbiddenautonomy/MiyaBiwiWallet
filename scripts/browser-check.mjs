@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Browser checks 6 and 7 of the upgrade blueprint: sync, resilience, voice and layout.
+// Browser checks 6 and 7 of the upgrade blueprint (sync, resilience, voice and layout), plus check 8:
+// interactive charts and the Analytics tab.
 //
 // Run it while a local server with a fresh database is up:
 //   npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"
@@ -14,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { addDays, formatDate, istToday, rangeFor } from '../public/shared/dates.js';
+import { addDays, addMonths, formatDate, istToday, rangeFor } from '../public/shared/dates.js';
 
 const BASE = (process.env.MBW_BASE_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
 const ONLY = process.env.MBW_ONLY ? new Set(process.env.MBW_ONLY.split(',').map((s) => s.trim())) : null;
@@ -44,7 +45,7 @@ async function apiCall(method, urlPath, body) {
   return { status: res.status, data };
 }
 
-/** rows: [{ user, text, paise?, category?, date }]. Without a category the row is ✨ auto. */
+/** rows: [{ user, text, paise?, category?, date }]. Without a category the row is a suggested (auto) one. */
 async function seed(rows) {
   const out = [];
   for (const r of rows) {
@@ -75,6 +76,9 @@ async function serverRows() {
 
 async function wipe() {
   for (const e of await serverRows()) await apiCall('DELETE', `/expenses/${e.id}`);
+  const incomes = await apiCall('GET', '/incomes');
+  for (const i of (incomes.data && incomes.data.incomes) || []) await apiCall('DELETE', `/incomes/${i.id}`);
+  await apiCall('PUT', '/settings', { savings_goal_paise: null });
 }
 
 // ---------------------------------------------------------------------------
@@ -472,17 +476,17 @@ async function checks() {
     assert.equal(swiggy.is_auto_categorized, true);
     await withPage({}, async ({ page, log }) => {
       await ready(page);
-      await waitText(page, '#review-chip', '✨ 2 to review');
+      await waitText(page, '#review-chip', '2 to review');
       const sel = `[data-expense="${swiggy.id}"]`;
       await page.click(`${sel} [data-action="category"]`);
       await page.click(`${sel} [data-tray-category][aria-pressed="true"]`);
       await waitText(page, '#toast-text', 'Dining confirmed');
-      await waitText(page, '#review-chip', '✨ 1 to review');
+      await waitText(page, '#review-chip', '1 to review');
       const patches = log.requests.filter((r) => r.method === 'PATCH');
       assert.equal(patches.length, 1, 'one PATCH');
       assert.deepEqual(JSON.parse(patches[0].body), { confirm_category: true, expected_version: 1 });
       const rowText = await text(page, sel);
-      assert.ok(!rowText.includes('✨'), `badge gone: ${rowText}`);
+      assert.ok(!rowText.includes('Suggested'), `badge gone: ${rowText}`);
       assert.ok(rowText.includes('Dining'), `category stays: ${rowText}`);
     });
   });
@@ -784,39 +788,203 @@ async function checks() {
     });
   });
 
-  await row('B28', async () => {
-    // The look follows whose phone it is: Straw Hat for Husband, Hunger Games for Wife.
-    await seed([
-      { user: 'Husband', text: 'Petrol', paise: 150000, category: 'Transport & Fuel', date: TODAY() },
-      { text: 'Zepto groceries', paise: 90000, category: 'Groceries', date: TODAY() },
-    ]);
-    const look = (page) => page.evaluate(() => ({
-      theme: document.documentElement.dataset.theme,
-      meta: document.querySelector('meta[name="theme-color"]').content,
-      header: getComputedStyle(document.querySelector('#app-header')).backgroundColor,
-      tick: window.Chart && window.Chart.getChart('category-chart') ? window.Chart.getChart('category-chart').options.scales.y.ticks.color : null,
-    }));
-    await withPage({ storage: { 'mbw.user': 'Husband', 'mbw.view': 'month' } }, async ({ page }) => {
+  // ---------------------------------------------------------------- Check 8: charts and Analytics
+  await row('C1', async () => {
+    // Spending charts: the readout follows the pointer, legend chips filter, Previous toggles.
+    await seed(MARCH);
+    await withPage({ clockAt: MARCH_CLOCK }, async ({ page }) => {
       await ready(page);
-      await page.waitForSelector('#charts:not([hidden])');
-      assert.deepEqual(await look(page), { theme: 'straw-hat', meta: '#c8262b', header: 'rgb(200, 38, 43)', tick: '#1c1a17' });
-      // Switching the phone's owner switches the look and rebuilds the chart in the new ink.
-      await page.click('#profile-chip');
-      await page.click('[data-menu-profile="Wife"]');
-      await page.keyboard.press('Escape');
-      await waitFor('chart rebuilt in Hunger Games ink', () => look(page), (v) => v.tick === '#1b1b1b');
-      assert.deepEqual(await look(page), { theme: 'hunger-games', meta: '#1b1b1b', header: 'rgb(27, 27, 27)', tick: '#1b1b1b' });
-      assert.equal(await page.isVisible('#charts'), true, 'chart still shown after the switch');
+      await page.click('.view-tab[data-view="month"]');
+      await waitText(page, '#period-label', 'March 2026');
+      await page.waitForFunction(() => window.Chart && window.Chart.getChart(document.querySelector('#category-chart')));
+      await page.locator('#charts').scrollIntoViewIfNeeded();
+      await waitText(page, '#readout-label', 'Biggest: 🏠 Home & Rent');
+      assert.equal(await text(page, '#readout-value'), '₹25,000');
+      const rowAt = (i) => page.evaluate((k) => {
+        const canvas = document.querySelector('#category-chart');
+        const chart = window.Chart.getChart(canvas);
+        const box = canvas.getBoundingClientRect();
+        const meta = chart.getDatasetMeta(chart.data.datasets[0].data[k] !== null ? 0 : 1).data[k];
+        return { x: box.left + (chart.chartArea.left + chart.chartArea.right) / 2, y: box.top + meta.y };
+      }, i);
+      let p = await rowAt(1);
+      await page.mouse.move(p.x, p.y);
+      await waitText(page, '#readout-label', '🛒 Groceries');
+      assert.equal(await text(page, '#readout-value'), '₹4,250.50');
+      assert.match(await text(page, '#readout-side'), /Wife ₹4,250.50/);
+      await page.mouse.move(2, 2);
+      await waitText(page, '#readout-label', 'Biggest: 🏠 Home & Rent');
+
+      // Legend chip: Wife only, in the chart and the list, without scrolling away
+      const before = await page.$eval('#scroll', (el) => el.scrollTop);
+      await page.click('[data-legend-user="Wife"]');
+      await waitText(page, '.filter-chip', 'Wife ✕');
+      assert.equal(await page.getAttribute('[data-legend-user="Wife"]', 'aria-pressed'), 'true');
+      assert.equal(await page.evaluate(() => window.Chart.getChart(document.querySelector('#category-chart')).isDatasetVisible(0)), false, 'Husband bars hidden');
+      await waitText(page, '#readout-label', 'Biggest: 🛒 Groceries');
+      assert.equal(await page.$eval('#scroll', (el) => el.scrollTop), before, 'legend tap does not scroll');
+      await page.click('[data-legend-user="Wife"]');
+      await waitFor('filter cleared', () => shown(page, '#filter-chips'), (v) => v === false);
+
+      // Tap a bar: the selection panel names it, Clear lifts it
+      p = await rowAt(0);
+      await page.mouse.click(p.x, p.y);
+      await waitText(page, '#chart-selection-text', '🏠 Home · 1 expense · ₹25,000');
+      await page.click('#chart-selection-clear');
+      await waitFor('selection cleared', () => shown(page, '#chart-selection'), (v) => v === false);
+      assert.equal(await shown(page, '#filter-chips'), false);
+
+      // By day: the Previous line can be hidden
+      await page.click('.chart-tab[data-chart="trend"]');
+      await page.waitForSelector('[data-legend-previous]');
+      assert.equal(await page.getAttribute('[data-legend-previous]', 'aria-checked'), 'true');
+      await waitText(page, '#readout-label', 'Average a day');
+      await page.click('[data-legend-previous]');
+      await page.waitForSelector('[data-legend-previous][aria-checked="false"]');
+      assert.equal(await page.evaluate(() => window.Chart.getChart(document.querySelector('#trend-chart')).isDatasetVisible(2)), false, 'Previous hidden');
     });
-    // Wife's phone is in her theme before the app script runs, so it never flashes Straw Hat.
-    const session = await open({ before: (page) => page.route('**/shared/constants.js', (r) => r.abort()) });
-    try {
-      await session.page.waitForLoadState('load');
-      assert.equal(await session.page.evaluate(() => document.documentElement.dataset.theme), 'hunger-games');
-      assert.equal(await session.page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(239, 237, 234)');
-    } finally {
-      await session.context.close();
-    }
+  });
+
+  await row('C2', async () => {
+    // Analytics: income through the sheet, a goal, a one-off, an edit, and month navigation.
+    const today = TODAY();
+    const month = today.slice(0, 7);
+    const monthStart = `${month}-01`;
+    const prevMonth = addMonths(monthStart, -1);
+    await seed([
+      { user: 'Husband', text: 'Rent', paise: 2000000, category: 'Home & Rent', date: monthStart },
+      { user: 'Wife', text: 'Groceries', paise: 300000, category: 'Groceries', date: today },
+    ]);
+    await withPage({}, async ({ page, log }) => {
+      await ready(page);
+      await page.click('.app-tab[data-tab="analytics"]');
+      await page.waitForSelector('#an-body:not([hidden])');
+      assert.equal(await page.evaluate(() => window.location.hash), '#analytics');
+      assert.equal(await shown(page, '#composer'), false, 'composer hidden on Analytics');
+      assert.equal(await text(page, '#an-month-label'), formatDate(monthStart, 'month'));
+      assert.equal(await text(page, '#an-hero-label'), 'Spent so far');
+      assert.equal(await text(page, '#an-hero-value'), '₹23,000');
+      assert.ok(await shown(page, '#an-income-empty'), 'empty income note');
+      assert.match(await text(page, '#an-insight-list'), /Add your monthly income/);
+      assert.equal(await page.isDisabled('#an-next'), true, 'no future months');
+
+      // Monthly salary, for the profile on this phone (Wife)
+      await page.click('#an-add-income');
+      await page.waitForSelector('#income-sheet:not([hidden])');
+      assert.equal(await page.getAttribute('.income-kind[data-income-kind="monthly"]', 'aria-checked'), 'true');
+      assert.equal(await page.getAttribute('.income-user[data-income-user="Wife"]', 'aria-checked'), 'true');
+      assert.equal(await page.inputValue('#income-when'), month);
+      await page.fill('#income-amount', '85,000');
+      await page.click('#income-save');
+      await waitText(page, '#toast-text', 'Income added');
+      const post = log.requests.find((r) => r.method === 'POST' && r.url.endsWith('/api/incomes'));
+      const body = JSON.parse(post.body);
+      assert.deepEqual({ ...body, client_id: typeof body.client_id }, {
+        client_id: 'string', kind: 'monthly', user_name: 'Wife', amount_paise: 8500000, start: month,
+      });
+      await waitText(page, '#an-income', '₹85,000');
+      assert.match(await text(page, '#an-hero-label'), /^On track to save$/);
+      assert.match(await text(page, '#an-income-list'), /Salary Monthly since \w{3} \d{4} ₹85,000/);
+      if (today !== addDays(addMonths(monthStart, 1), -1)) assert.ok(await shown(page, '#an-safe'), 'safe to spend shows');
+
+      // Savings goal
+      await page.click('#an-goal-btn');
+      await page.waitForSelector('#goal-sheet:not([hidden])');
+      await page.fill('#goal-amount', '30000');
+      await page.click('#goal-form button[type="submit"]');
+      await waitText(page, '#toast-text', 'Goal saved');
+      await waitFor('goal text', () => text(page, '#an-goal-text'), (v) => v.startsWith('Goal ₹30,000'));
+      assert.equal(await text(page, '#an-goal-btn'), 'Edit goal');
+
+      // One-off
+      await page.click('#an-add-income');
+      await page.click('.income-kind[data-income-kind="one_off"]');
+      assert.equal(await page.getAttribute('#income-when', 'type'), 'date');
+      assert.equal(await page.inputValue('#income-when'), today);
+      await page.fill('#income-amount', '5000');
+      await page.fill('#income-description', 'Bonus');
+      await page.click('#income-save');
+      await waitText(page, '#an-income', '₹90,000');
+      assert.equal(await page.locator('#an-income-list [data-income-id]').count(), 2);
+
+      // Edit the salary in its first month: the whole entry changes
+      await page.click('#an-income-list [data-income-id] >> text=Salary');
+      await page.waitForSelector('#income-sheet:not([hidden])');
+      assert.equal(await text(page, '#income-title'), 'Edit income');
+      assert.equal(await shown(page, '#income-kind-row'), false);
+      assert.equal(await page.inputValue('#income-amount'), '85000');
+      await page.fill('#income-amount', '90000');
+      await page.click('#income-save');
+      await waitText(page, '#toast-text', 'Income updated');
+      await waitText(page, '#an-income', '₹95,000');
+      const patch = log.requests.find((r) => r.method === 'PATCH' && r.url.includes('/api/incomes/'));
+      assert.deepEqual(JSON.parse(patch.body), { expected_version: 1, amount_paise: 9000000 });
+
+      // The month before: the salary starts this month, so nothing counts there
+      await page.click('#an-prev');
+      await waitText(page, '#an-month-label', formatDate(prevMonth, 'month'));
+      await page.waitForFunction(() => document.querySelector('#an-body').style.opacity === '');
+      assert.ok(await shown(page, '#an-income-empty'), 'no income last month');
+      assert.equal(await text(page, '#an-hero-label'), 'Spent');
+      await page.click('#an-next');
+      await waitText(page, '#an-month-label', formatDate(monthStart, 'month'));
+
+      // Tap targets
+      const small = await page.$$eval('#an-prev, #an-next, #an-month, #an-add-income, #an-goal-btn, #an-income-list [data-income-id], .app-tab',
+        (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
+      assert.equal(small, 0, 'Analytics controls are at least 44 px');
+
+      await page.click('.app-tab[data-tab="spending"]');
+      await ready(page);
+      assert.ok(await shown(page, '#composer'), 'composer back on Spending');
+    });
+  });
+
+  await row('C3', async () => {
+    // Analytics charts: a category opens its expenses on Spending; a month in the trend opens that month.
+    const today = TODAY();
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const prevMonth = addMonths(monthStart, -1);
+    await seed([
+      { user: 'Wife', text: 'Dinner out', paise: 240000, category: 'Dining Out', date: today },
+      { user: 'Husband', text: 'Groceries', paise: 120000, category: 'Groceries', date: today },
+      { user: 'Wife', text: 'Dinner out', paise: 90000, category: 'Dining Out', date: addDays(prevMonth, 2) },
+    ]);
+    await withPage({}, async ({ page }) => {
+      await ready(page);
+      await page.click('.app-tab[data-tab="analytics"]');
+      await page.waitForSelector('#an-body:not([hidden])');
+      await page.waitForFunction(() => window.Chart.getChart(document.querySelector('#an-cats-chart')));
+      await page.locator('#an-cats-chart').scrollIntoViewIfNeeded();
+      await waitFor('cats readout', () => text(page, '#an-cats-label'), (v) => v.includes('Dining Out'));
+      const bar = await page.evaluate(() => {
+        const canvas = document.querySelector('#an-cats-chart');
+        const chart = window.Chart.getChart(canvas);
+        const box = canvas.getBoundingClientRect();
+        const el = chart.getDatasetMeta(0).data[0];
+        return { x: box.left + (chart.chartArea.left + chart.chartArea.right) / 2, y: box.top + el.y };
+      });
+      await page.mouse.click(bar.x, bar.y);
+      await ready(page);
+      await waitText(page, '#period-label', formatDate(monthStart, 'month'));
+      await waitText(page, '.filter-chip', 'Dining ✕');
+      await waitFor('dining only', () => listedExpenses(page), (v) => v.length === 1 && v[0].includes('Dinner out'));
+
+      await page.click('.app-tab[data-tab="analytics"]');
+      await page.waitForFunction(() => window.Chart.getChart(document.querySelector('#an-trend-chart')));
+      await page.locator('#an-trend-chart').scrollIntoViewIfNeeded();
+      const col = await page.evaluate(() => {
+        const canvas = document.querySelector('#an-trend-chart');
+        const chart = window.Chart.getChart(canvas);
+        const box = canvas.getBoundingClientRect();
+        const el = chart.getDatasetMeta(2).data[4];
+        return { x: box.left + el.x, y: box.top + chart.chartArea.bottom - 10 };
+      });
+      await page.mouse.click(col.x, col.y);
+      await waitText(page, '#an-month-label', formatDate(prevMonth, 'month'));
+      await page.waitForFunction(() => document.querySelector('#an-body').style.opacity === '');
+      assert.equal(await text(page, '#an-hero-value'), '₹900');
+    });
   });
 
   // ---------------------------------------------------------------- Check 7
@@ -884,6 +1052,8 @@ async function checks() {
           '#filter-category', '#review-chip', '#export-btn', '#everyday-toggle']) await measure(id);
         await measure('.person-card', 2);
         await measure('.chart-tab', 2);
+        await measure('.app-tab', 2);
+        await measure('.legend-chip', 2);
         await measure('[data-expense] [data-action="edit"]', 4);
         await measure('[data-expense] [data-action="category"]', 4);
         await page.click('#prev-btn');
@@ -900,8 +1070,8 @@ async function checks() {
         await measure('.tray [data-tray-category]', 9);
 
         // L9 needs a tray open: check colours now
-        const HUSBAND = 'rgb(185, 31, 36)';
-        const WIFE = 'rgb(224, 122, 18)';
+        const HUSBAND = 'rgb(37, 125, 224)';
+        const WIFE = 'rgb(244, 114, 48)';
         const colours = await page.evaluate(() => {
           const bg = (el) => getComputedStyle(el).backgroundColor;
           const one = (sel) => bg(document.querySelector(sel));
@@ -960,7 +1130,7 @@ async function checks() {
           h: document.querySelector('#category-chart-box').getBoundingClientRect().height,
           label: document.querySelector('#category-chart').getAttribute('aria-label'),
         }));
-        assert.equal(box.h, 158, 'L10 chart box height');
+        assert.equal(box.h, 130, 'L10 chart box height');
         assert.ok(box.label.startsWith('Spending by category.'), `L10 aria-label ${box.label}`);
 
         // L11

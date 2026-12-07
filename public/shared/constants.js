@@ -20,11 +20,8 @@ export const LIMITS = {
   OUTBOX_MAX: 50,
 };
 export const USER_META = {
-  // Husband wears Straw Hat red, Wife wears Hunger Games fire orange. The pair passes the
-  // colour-blind separation check (ΔE 17.6) and 3:1 contrast on the white chart panel. ink is the
-  // text colour on the person's colour: white on the red is 6.4:1, coal on the orange is 5.7:1.
-  Husband: { initial: 'H', emoji: '👨', color: '#b91f24', ink: '#ffffff' },
-  Wife:    { initial: 'W', emoji: '👩', color: '#e07a12', ink: '#1b1b1b' },
+  Husband: { initial: 'H', emoji: '👨', color: '#257de0', ink: '#ffffff' },   // ink is the text colour on the person's colour
+  Wife:    { initial: 'W', emoji: '👩', color: '#f47230', ink: '#0f172a' },
 };
 export const CATEGORY_META = {
   'Groceries':         { emoji: '🛒', short: 'Groceries' },
