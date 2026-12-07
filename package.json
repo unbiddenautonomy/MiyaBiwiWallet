@@ -8,6 +8,7 @@
     "test": "node --test \"test/*.test.js\"",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "vendor": "node scripts/vendor.mjs",
     "db:local": "wrangler d1 execute miyabiwiwallet-db --local --file=./schema.sql",
     "db:remote": "wrangler d1 execute miyabiwiwallet-db --remote --file=./schema.sql"
   },
@@ -15,6 +16,8 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@tailwindcss/browser": "4.3.5",
+    "chart.js": "4.6.2",
     "miniflare": "^4.20260730.0",
     "wrangler": "^4.171.0"
   }
