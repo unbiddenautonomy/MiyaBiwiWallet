@@ -41,7 +41,9 @@ your two email addresses, so there's no login code to maintain.
   list. **Everyday only** leaves rent and bills out of the numbers.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
 - **Royal court meets casino look**: green baize, burgundy velvet and gilt trim, Cinzel serif headings,
-  square-cut panels, and casino chips for the mic and Add buttons.
+  square-cut panels, and casino chips for the mic and Add buttons. Husband wears Straw Hat red with a
+  straw-gold brim and Wife wears Big Mom pink with polka dots, in the charts, the split bar and the
+  person discs.
 - **Installable PWA** with an offline app shell. Tailwind, Chart.js and the heading font are served from the
   app itself, not a CDN.
 

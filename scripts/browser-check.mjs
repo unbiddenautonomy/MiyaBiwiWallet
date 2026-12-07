@@ -865,8 +865,8 @@ async function checks() {
         await measure('.tray [data-tray-category]', 9);
 
         // L9 needs a tray open: check colours now
-        const HUSBAND = 'rgb(37, 125, 224)';
-        const WIFE = 'rgb(244, 114, 48)';
+        const HUSBAND = 'rgb(207, 42, 39)';
+        const WIFE = 'rgb(228, 102, 194)';
         const colours = await page.evaluate(() => {
           const bg = (el) => getComputedStyle(el).backgroundColor;
           const one = (sel) => bg(document.querySelector(sel));

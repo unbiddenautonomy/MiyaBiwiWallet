@@ -20,8 +20,11 @@ export const LIMITS = {
   OUTBOX_MAX: 50,
 };
 export const USER_META = {
-  Husband: { initial: 'H', emoji: '👨', color: '#257de0', ink: '#ffffff' },   // ink is the text colour on the person's colour
-  Wife:    { initial: 'W', emoji: '👩', color: '#f47230', ink: '#0f172a' },
+  // Husband wears Straw Hat red, Wife wears Big Mom pink. The pair passes the colour-blind
+  // separation and 3:1 contrast checks on the dark chart panel. ink is the text colour on the
+  // person's colour: white on the red is 5.2:1, plum on the pink is 6.1:1.
+  Husband: { initial: 'H', emoji: '👨', color: '#cf2a27', ink: '#ffffff' },
+  Wife:    { initial: 'W', emoji: '👩', color: '#e466c2', ink: '#2a0820' },
 };
 export const CATEGORY_META = {
   'Groceries':         { emoji: '🛒', short: 'Groceries' },

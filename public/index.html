@@ -64,8 +64,8 @@
     /* A person's colour marks that person and nothing else. Categories carry an emoji and a label. */
     :root {
       color-scheme: dark;
-      --husband: #257de0;
-      --wife: #f47230;
+      --husband: #cf2a27;  /* Straw Hat red */
+      --wife: #e466c2;     /* Big Mom pink */
       --composer-h: 81px;
       --panel: #0c2119;
       --line: rgba(201, 166, 74, 0.32);
@@ -111,7 +111,7 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 6px rgba(0, 0, 0, 0.45);
     }
     .btn-gold:active { filter: brightness(0.92); }
-    .btn-danger { background: rgba(120, 10, 30, 0.3); border: 1px solid rgba(226, 75, 98, 0.65); border-radius: 3px; color: #f4a3b0; }
+    .btn-danger { background: rgba(120, 10, 30, 0.35); border: 1px solid rgba(226, 75, 98, 0.65); border-radius: 3px; color: #fbf6e8; }
     .seg { display: grid; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(201, 166, 74, 0.6); border-radius: 3px; overflow: hidden; }
     .seg > * + * { border-left: 1px solid rgba(201, 166, 74, 0.3); }
     .is-on { background: var(--gilt) !important; color: #1c1405 !important; font-weight: 700; }
@@ -136,10 +136,18 @@
       content: ""; position: absolute; inset: 8px; border-radius: 9999px; pointer-events: none;
       border: 1.5px dashed rgba(251, 246, 232, 0.5);
     }
-    .chip-red { --chip: #b3122e; --chip-edge: #f3ead3; }
+    .chip-blue { --chip: #2f5fb8; --chip-edge: #f3ead3; }
     .chip-black { --chip: #17120a; --chip-edge: #d9b552; color: #f3e2a3; }
     .chip-slate { --chip: #34443d; --chip-edge: #b8ad90; }
+    /* Person discs carry a motif as well as a colour: a straw-gold brim for Husband (Straw Hat),
+       white polka dots for Wife (Big Mom). */
     .person-disc { box-shadow: 0 0 0 1.5px rgba(243, 226, 163, 0.75); }
+    .person-disc[data-person="Husband"] { box-shadow: 0 0 0 2px #f2c94c, 0 0 0 3px rgba(0, 0, 0, 0.4); }
+    .person-disc[data-person="Wife"] {
+      background-image: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0 1.4px, transparent 1.9px);
+      background-size: 8px 8px;
+      box-shadow: 0 0 0 2px #fde4f3, 0 0 0 3px rgba(0, 0, 0, 0.4);
+    }
 
     .mic-listening { animation: mic-pulse 1.2s ease-in-out infinite; }
     @keyframes mic-pulse {
@@ -316,7 +324,7 @@
         <input id="quick-text" type="text" inputmode="text" enterkeyhint="done" placeholder="Swiggy dinner 480"
           class="field flex-1 min-w-0 h-12 px-3 text-base">
         <button id="mic-btn" type="button" aria-label="Speak your expense" aria-pressed="false"
-          class="casino-chip chip-red shrink-0 size-14 flex items-center justify-center"></button>
+          class="casino-chip chip-blue shrink-0 size-14 flex items-center justify-center"></button>
         <button id="add-btn" type="submit" aria-label="Add expense"
           class="casino-chip chip-black shrink-0 size-14 flex items-center justify-center">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="relative size-7" aria-hidden="true">
@@ -501,7 +509,7 @@
   const catEmoji = (c) => (CATEGORY_META[c] ? CATEGORY_META[c].emoji : '📦');
   const personDisc = (name, size = 'size-8 text-xl') => {
     const meta = USER_META[name] || { initial: '?', color: '#94a3b8', ink: '#ffffff' };
-    return `<span role="img" aria-label="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full flex items-center justify-center font-bold" style="background:${meta.color};color:${meta.ink}">${meta.initial}</span>`;
+    return `<span role="img" aria-label="${escapeHtml(name)}" data-person="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full flex items-center justify-center font-bold" style="background-color:${meta.color};color:${meta.ink}">${meta.initial}</span>`;
   };
   const roundRupee = (p) => Math.round(p / 100) * 100;
 
@@ -863,7 +871,7 @@
         } else {
           const pct = prev > 0 ? ` (${Math.round((Math.abs(diff) / prev) * 100)}%)` : '';
           deltaText = diff > 0 ? `▲ ${formatMoney(diff)} more${pct} than ${label}` : `▼ ${formatMoney(-diff)} less${pct} than ${label}`;
-          deltaClass = diff > 0 ? 'text-rose-300' : 'text-emerald-300';
+          deltaClass = diff > 0 ? 'text-orange-300' : 'text-emerald-300';
         }
       }
     }
@@ -1376,10 +1384,11 @@
     const amountChip = $('#pill-amount');
     amountChip.textContent = f.amount_paise === null ? '₹ ?' : formatMoney(f.amount_paise);
     amountChip.classList.toggle('btn-gold', !ambiguous);
-    amountChip.classList.toggle('bg-crimson-600', ambiguous);
-    amountChip.classList.toggle('text-ivory-50', ambiguous);
-    amountChip.classList.toggle('border', ambiguous);
-    amountChip.classList.toggle('border-crimson-300', ambiguous);
+    amountChip.classList.toggle('bg-black/40', ambiguous);
+    amountChip.classList.toggle('text-gold-200', ambiguous);
+    amountChip.classList.toggle('border-2', ambiguous);
+    amountChip.classList.toggle('border-dashed', ambiguous);
+    amountChip.classList.toggle('border-gold-300', ambiguous);
     amountChip.setAttribute('aria-label', `Amount ${amountChip.textContent}. Change`);
     amountChip.hidden = editingChip === 'amount';
     $('#draft-amount').hidden = editingChip !== 'amount';
@@ -1880,7 +1889,7 @@
       micLook = look;
       btn.innerHTML = look === 'keyboard' ? KEYBOARD_ICON : look === 'idle' ? MIC_ICON : STOP_ICON;
       btn.classList.toggle('mic-listening', look === 'listening');
-      btn.classList.toggle('chip-red', look !== 'keyboard');
+      btn.classList.toggle('chip-blue', look !== 'keyboard');
       btn.classList.toggle('chip-slate', look === 'keyboard');
       btn.classList.toggle('opacity-70', look === 'finishing');
       btn.setAttribute('aria-pressed', String(look === 'listening'));
@@ -2077,7 +2086,8 @@
     const disc = $('#profile-disc');
     if (p) {
       disc.textContent = USER_META[p].initial;
-      disc.style.background = USER_META[p].color;
+      disc.dataset.person = p;
+      disc.style.backgroundColor = USER_META[p].color;
       disc.style.color = USER_META[p].ink;
     }
     $('#profile-name').textContent = p || 'Choose';
