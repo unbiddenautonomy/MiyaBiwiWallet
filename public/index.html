@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MiyaBiwi">
   <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="preload" href="/vendor/figtree-latin-wght-5.3.1.woff2" as="font" type="font/woff2" crossorigin>
@@ -123,8 +124,10 @@
     .mic-keyboard { background: var(--sunken); color: #55555c; }
 
     /* Section tabs in the header: type only, the current one in ink with a short rule under it. */
+    .app-logo { border-radius: 6px; filter: drop-shadow(0 1px 1.5px rgba(23, 23, 26, .14)); }
     .app-tab { position: relative; font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: #a3a3a8; transition: color .15s; }
     .app-tab[aria-selected="true"] { color: var(--ink); }
+    @media (max-width: 359px) { .app-tab { font-size: 18px; } }
     .app-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; bottom: 6px; width: 18px; height: 3px; border-radius: 3px; background: var(--ink); }
     .tone-dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; margin-top: 7px; }
     .tone-good { background: #1f9d68; }
@@ -182,17 +185,20 @@
 
   <header id="app-header" class="shrink-0 bg-paper text-ink" style="padding-top: env(safe-area-inset-top)">
     <div class="max-w-xl mx-auto h-14 flex items-center justify-between gap-1 pl-1.5 pr-1">
-      <h1 class="sr-only">MiyaBiwi Wallet</h1>
-      <nav id="app-tabs" role="tablist" aria-label="Section" class="flex items-center">
-        <button type="button" role="tab" data-tab="spending" aria-selected="true" aria-controls="spending-view" class="app-tab h-11 px-2">Spending</button>
-        <button type="button" role="tab" data-tab="analytics" aria-selected="false" aria-controls="analytics-view" tabindex="-1" class="app-tab h-11 px-2">Analytics</button>
-      </nav>
+      <div class="flex min-w-0 items-center gap-1">
+        <img src="/icons/icon-192.png" alt="" width="36" height="36" class="app-logo size-9 shrink-0">
+        <h1 class="sr-only">MiyaBiwi Wallet</h1>
+        <nav id="app-tabs" role="tablist" aria-label="Section" class="flex items-center">
+          <button type="button" role="tab" data-tab="spending" aria-selected="true" aria-controls="spending-view" class="app-tab h-11 px-2">Spending</button>
+          <button type="button" role="tab" data-tab="analytics" aria-selected="false" aria-controls="analytics-view" tabindex="-1" class="app-tab h-11 px-2">Analytics</button>
+        </nav>
+      </div>
       <div class="flex min-w-0 items-center gap-1">
         <button id="sync-chip" type="button" hidden class="h-11 px-3 rounded-full text-xs font-semibold text-[#8a5a00]"></button>
         <button id="profile-chip" type="button" aria-haspopup="dialog"
           class="h-11 pl-1.5 pr-2.5 rounded-full flex items-center gap-2 text-sm font-semibold active:bg-sunken">
           <span id="profile-disc" class="person-disc size-8 rounded-full flex items-center justify-center text-sm font-bold bg-sunken text-ink-3">?</span>
-          <span id="profile-name" class="truncate max-[359px]:hidden">Choose</span>
+          <span id="profile-name" class="truncate max-[399px]:hidden">Choose</span>
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4 text-ink-3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 8 4 4 4-4"/></svg>
         </button>
       </div>
@@ -2520,6 +2526,8 @@
       disc.classList.remove('bg-sunken', 'text-ink-3');
     }
     $('#profile-name').textContent = p || 'Choose';
+    // The name is hidden on narrow phones to make room for the logo, so the button names itself.
+    $('#profile-chip').setAttribute('aria-label', p ? `${p}, menu` : 'Choose who you are');
     $$('[data-menu-profile]').forEach((b) => {
       const name = b.dataset.menuProfile;
       const on = name === p;
