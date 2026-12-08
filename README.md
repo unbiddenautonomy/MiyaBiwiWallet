@@ -59,6 +59,14 @@ your two email addresses, so there's no login code to maintain.
   A changed salary counts from the month you change it in, so earlier months keep the old amount. **Stop
   after** ends a salary after a month; **Delete** removes it from every month.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
+- **Bundles tab** for cash taken out in bundles ("bands") of ₹50,000, kept apart from spending. Type or
+  say it in the same box: *"took out 2 bundles yesterday"*, *"1 lakh on 5 Dec"*, *"dedh lakh from locker"*,
+  *"three bands on the 2nd"*. The app reads a count of bundles or a total amount (digits, lakh/thousand,
+  spoken words, or Hindi fractions like dedh and dhai) and a date (today, yesterday, a weekday,
+  *5 Dec*, *05/12*, *the 2nd*). On the Spending tab a note that says bundles or bands goes to the Bundles
+  tab (tap the 💵 Bundles chip to keep it as an expense); on the Bundles tab every note is a bundle note.
+  The tab shows this month, last month, this year and all time, and the records by month; tap one to
+  change or delete it. Bundle saves need a connection: when offline the note stays in the box.
 - **Card colour.** The two headline cards are pastel mint; each phone can switch them to peach or sky in
   the menu under your name.
 - **Installable PWA** with an offline app shell. Tailwind, Chart.js and the two typefaces (Figtree for
@@ -72,7 +80,8 @@ your two email addresses, so there's no login code to maintain.
 ├── schema.sql               # Migration 1: the base table
 ├── migrations/
 │   ├── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
-│   └── 0003_income.sql      # Migration 3: incomes and settings (savings goal)
+│   ├── 0003_income.sql      # Migration 3: incomes and settings (savings goal)
+│   └── 0004_cash_bundles.sql# Migration 4: cash taken out in bundles
 ├── src/
 │   ├── index.js             # Worker: REST API, validation, error codes, static asset fallthrough
 │   └── migrate.js           # Applies pending migrations once per Worker instance
@@ -87,6 +96,7 @@ your two email addresses, so there's no login code to maintain.
 │   │   ├── dates.js         # IST dates, periods and comparisons
 │   │   ├── summary.js       # Totals by person, category and day
 │   │   ├── analytics.js     # Savings, projection, safe daily spend, usual, insights
+│   │   ├── bundles.js       # Bundle notes: count, amount and date parsing, resolver, totals
 │   │   ├── csv.js           # CSV export
 │   │   ├── voice-commands.js# Spoken punctuation and "done" / "end note"
 │   │   └── voice-machine.js # Dictation as a testable state machine
@@ -119,6 +129,10 @@ your two email addresses, so there's no login code to maintain.
 | PATCH | `/api/incomes/:id` | any of `{ amount_paise, description, user_name, start, end_month }`, plus `expected_version`, `from_month` | `from_month` after the first month keeps earlier months as they were; `end_month` stops a monthly entry after that month (`null` restarts it) |
 | DELETE | `/api/incomes/:id` | | Soft delete |
 | GET, PUT | `/api/settings` | `{ savings_goal_paise }` | The monthly savings goal; `null` removes it |
+| GET | `/api/bundles` | | Every live bundle record, newest first, with `bundles` (amount ÷ ₹50,000) |
+| POST | `/api/bundles` | `{ client_id, user_name, text?, amount_paise?, bundles?, withdrawn_on?, note?, today? }` | Parses `text`; explicit fields win. Idempotent on `client_id`. The date cannot be after today |
+| PATCH | `/api/bundles/:id` | any of `{ amount_paise, bundles, withdrawn_on, note, user_name }`, plus `expected_version` | 409 `version_conflict` with the current record when the other phone changed it first |
+| DELETE | `/api/bundles/:id` | | Soft delete; `POST /api/bundles/:id/restore` undoes it |
 | GET | `/api/categories` | | Category and user lists |
 | GET | `/api/health` | | Row count, IST date and schema version |
 
@@ -130,7 +144,7 @@ Errors come back as `{ error, code, field? }`. The codes are `invalid_json`, `un
 `body_too_large`, `invalid_user`, `invalid_client_id`, `invalid_amount`, `amount_too_large`,
 `amount_needs_confirmation`, `amount_missing`, `invalid_category`, `invalid_date`, `invalid_text`,
 `invalid_description`, `invalid_range`, `invalid_id`, `invalid_version`, `invalid_kind`, `invalid_month`,
-`invalid_end`, `nothing_to_update`, `version_conflict`, `not_found` and `method_not_allowed`.
+`invalid_end`, `bundle_amount_missing`, `invalid_bundles`, `invalid_note`, `nothing_to_update`, `version_conflict`, `not_found` and `method_not_allowed`.
 
 ## Deploy
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Browser checks 6 and 7 of the upgrade blueprint (sync, resilience, voice and layout), plus check 8:
-// interactive charts and the Analytics tab.
+// interactive charts and the Analytics tab, and check 9: the Bundles tab (cash taken out in bundles).
 //
 // Run it while a local server with a fresh database is up:
 //   npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"
@@ -79,6 +79,8 @@ async function wipe() {
   const incomes = await apiCall('GET', '/incomes');
   for (const i of (incomes.data && incomes.data.incomes) || []) await apiCall('DELETE', `/incomes/${i.id}`);
   await apiCall('PUT', '/settings', { savings_goal_paise: null });
+  const bundles = await apiCall('GET', '/bundles');
+  for (const b of (bundles.data && bundles.data.bundles) || []) await apiCall('DELETE', `/bundles/${b.id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1012,6 +1014,73 @@ async function checks() {
       await page.click('#profile-chip');
       await page.click('[data-hero-option="mint"]');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.hero), undefined);
+    });
+  });
+
+  // ---------------------------------------------------------------- Check 9: Bundles
+  await row('D1', async () => {
+    // A bundle note typed on Spending goes to the Bundles tab, never to the expense list.
+    await withPage({}, async ({ page, log }) => {
+      await ready(page);
+      await page.fill('#quick-text', 'took out 2 bundles yesterday from locker');
+      await waitText(page, '#pill-amount', '2 bundles · ₹1,00,000');
+      assert.match(await text(page, '#pill-category'), /Bundles/);
+      assert.equal(await text(page, '#pill-date'), 'Yesterday');
+      await page.click('#add-btn');
+      await waitFor('toast', () => text(page, '#toast-text'), (t) => /Added 2 bundles · ₹1,00,000 to Bundles/.test(t));
+      assert.equal(posts(log).length, 0, 'no expense was posted');
+      assert.equal(await page.inputValue('#quick-text'), '');
+      const saved = (await apiCall('GET', '/bundles')).data.bundles;
+      assert.deepEqual(saved.map((b) => [b.bundles, b.withdrawn_on, b.note, b.user_name]), [[2, addDays(TODAY(), -1), 'Locker', 'Wife']]);
+
+      // Tapping the Bundles chip keeps a note as an expense.
+      await page.fill('#quick-text', '3 bands');
+      await waitText(page, '#pill-amount', '3 bundles · ₹1,50,000');
+      await page.click('#pill-category');
+      await waitText(page, '#pill-amount', '₹3');
+
+      // On the Bundles tab every note is a bundle note, with the totals and list on top.
+      await page.fill('#quick-text', '');
+      await page.click('.app-tab[data-tab="bundles"]');
+      await page.waitForSelector('#bn-body:not([hidden])');
+      assert.equal(await shown(page, '#composer'), true);
+      assert.equal(await page.getAttribute('#quick-text', 'placeholder'), '2 bundles yesterday');
+      await page.fill('#quick-text', 'one lakh fifty thousand');
+      await waitText(page, '#pill-amount', '3 bundles · ₹1,50,000');
+      assert.equal(await shown(page, '#pill-category'), false);
+      await page.click('#add-btn');
+      await waitFor('two rows', () => page.$$eval('[data-bundle-id]', (els) => els.length), (n) => n === 2);
+      await waitText(page, '#bn-all', '5 bundles');
+
+      // A count and an amount that disagree ask which one.
+      await page.fill('#quick-text', 'took out 3 bundles 1 lakh');
+      await page.waitForSelector('#amount-choices:not([hidden])');
+      await page.click('#amount-choices [data-choice="150000"]');
+      await waitText(page, '#pill-amount', '3 bundles · ₹1,50,000');
+      await page.fill('#quick-text', '');
+
+      // Edit: bundles and amount follow each other.
+      await page.click('[data-bundle-id]');
+      await page.waitForSelector('#bundle-sheet:not([hidden])');
+      await page.fill('#bundle-count', '2.5');
+      assert.equal(await page.inputValue('#bundle-amount'), '125000');
+      await page.click('#bundle-save');
+      await page.waitForSelector('#bundle-sheet', { state: 'hidden' });
+      await waitText(page, '#bn-all', '4.5 bundles');
+
+      // Delete with undo.
+      await page.click('[data-bundle-id]');
+      await page.click('#bundle-delete');
+      await waitFor('one row', () => page.$$eval('[data-bundle-id]', (els) => els.length), (n) => n === 1);
+      await page.click('#toast-action');
+      await waitFor('two rows again', () => page.$$eval('[data-bundle-id]', (els) => els.length), (n) => n === 2);
+
+      // The tab survives a reload through its address, and the header fits a 320 px phone.
+      await page.reload();
+      await page.waitForSelector('#bn-body:not([hidden])');
+      await page.setViewportSize({ width: 320, height: 640 });
+      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.equal(sw, 320, 'no sideways scroll at 320 px');
     });
   });
 
