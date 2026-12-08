@@ -987,6 +987,34 @@ async function checks() {
     });
   });
 
+  await row('C4', async () => {
+    // Card colour: Mint by default, Peach or Sky from the menu, kept on this phone.
+    const cardBg = (page) => page.$eval('#kpi-card', (el) => getComputedStyle(el).backgroundColor);
+    await withPage({}, async ({ page }) => {
+      await ready(page);
+      assert.equal(await cardBg(page), 'rgb(216, 243, 230)', 'mint by default');
+      await page.click('#profile-chip');
+      await page.waitForSelector('#menu:not([hidden])');
+      assert.equal(await page.getAttribute('[data-hero-option="mint"]', 'aria-checked'), 'true');
+      const small = await page.$$eval('[data-hero-option]', (els) => els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length);
+      assert.equal(small, 0, 'colour options are at least 44 px');
+      await page.click('[data-hero-option="peach"]');
+      assert.equal(await page.getAttribute('[data-hero-option="peach"]', 'aria-checked'), 'true');
+      await page.keyboard.press('Escape');
+      assert.equal(await cardBg(page), 'rgb(255, 229, 217)', 'peach');
+      await page.reload();
+      await ready(page);
+      assert.equal(await cardBg(page), 'rgb(255, 229, 217)', 'peach after a reload');
+      await page.click('#profile-chip');
+      await page.click('[data-hero-option="sky"]');
+      await page.keyboard.press('Escape');
+      assert.equal(await cardBg(page), 'rgb(220, 236, 255)', 'sky');
+      await page.click('#profile-chip');
+      await page.click('[data-hero-option="mint"]');
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.hero), undefined);
+    });
+  });
+
   // ---------------------------------------------------------------- Check 7
   for (const size of [PHONE, SMALL]) {
     const tag = `@${size.width}x${size.height}`;

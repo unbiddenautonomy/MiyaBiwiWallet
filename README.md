@@ -59,6 +59,8 @@ your two email addresses, so there's no login code to maintain.
   A changed salary counts from the month you change it in, so earlier months keep the old amount. **Stop
   after** ends a salary after a month; **Delete** removes it from every month.
 - **CSV export** of the current view or any date range, ready for a spreadsheet.
+- **Card colour.** The two headline cards are pastel mint; each phone can switch them to peach or sky in
+  the menu under your name.
 - **Installable PWA** with an offline app shell. Tailwind, Chart.js and the two typefaces (Figtree for
   text, Bricolage Grotesque for headings and figures) are served from the app itself, not a CDN.
 

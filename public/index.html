@@ -17,6 +17,13 @@
   <link rel="preload" href="/vendor/figtree-latin-wght-5.3.1.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/vendor/bricolage-grotesque-latin-wght-5.3.1.woff2" as="font" type="font/woff2" crossorigin>
 
+  <script>
+    // Card colour chosen on this phone (menu under your name), set before the first paint.
+    try {
+      const hero = localStorage.getItem('mbw.hero');
+      if (hero === 'peach' || hero === 'sky') document.documentElement.dataset.hero = hero;
+    } catch { /* private mode: mint */ }
+  </script>
   <script src="/vendor/tailwind-browser-4.3.5.js"></script>
   <script defer src="/vendor/chart-4.6.2.umd.min.js"></script>
 
@@ -124,7 +131,7 @@
     .tone-warn { background: #e0822a; }
     .tone-info { background: #a3a3a8; }
     .meter { height: 8px; border-radius: 9999px; background: var(--hero-track); overflow: hidden; display: flex; gap: 2px; }
-    /* The headline cards: one plain pastel. Change the six values below to recolour both. */
+    /* The headline cards: one plain pastel, mint by default. Peach and Sky are chosen in the menu. */
     :root {
       --hero-bg: #d8f3e6;      /* pastel mint */
       --hero-line: #bfe7d3;
@@ -133,7 +140,16 @@
       --hero-accent: #1f4d3a;
       --meter-to-come: #7cc3a0;
     }
+    [data-hero="peach"] {
+      --hero-bg: #ffe5d9; --hero-line: #fbd0bd; --hero-track: #f9cdb9;
+      --hero-2: #7a4a3a; --hero-accent: #5a2e20; --meter-to-come: #e8a58a;
+    }
+    [data-hero="sky"] {
+      --hero-bg: #dcecff; --hero-line: #c3dcfa; --hero-track: #c6dcf7;
+      --hero-2: #3d5a7a; --hero-accent: #1d3a5c; --meter-to-come: #8cb3e0;
+    }
     .hero { background: var(--hero-bg); color: #17171a; border: 1px solid var(--hero-line); }
+    .hero-swatch { width: 22px; height: 22px; border-radius: 9999px; flex: none; }
     .hero-2 { color: var(--hero-2); }
     .hero-accent { color: var(--hero-accent); }
     .hero-track { background: var(--hero-track); }
@@ -540,6 +556,14 @@
           <span class="block text-xs text-ink-2">Saves by itself when the amount is clear</span></span>
         <span id="auto-add-track" class="relative w-11 h-[26px] shrink-0 rounded-full bg-line-strong transition-colors"><span id="auto-add-knob" class="absolute top-[3px] left-[3px] size-5 rounded-full bg-white shadow-sm transition-transform"></span></span>
       </button>
+      <div>
+        <p id="hero-title" class="text-sm font-semibold mb-2">Card colour</p>
+        <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="hero-title">
+          <button type="button" role="radio" data-hero-option="mint" class="tile h-14 text-sm font-semibold flex items-center justify-center gap-2"><span class="hero-swatch" style="background:#d8f3e6;box-shadow:inset 0 0 0 1px #9fd8bb" aria-hidden="true"></span>Mint</button>
+          <button type="button" role="radio" data-hero-option="peach" class="tile h-14 text-sm font-semibold flex items-center justify-center gap-2"><span class="hero-swatch" style="background:#ffe5d9;box-shadow:inset 0 0 0 1px #f2b79c" aria-hidden="true"></span>Peach</button>
+          <button type="button" role="radio" data-hero-option="sky" class="tile h-14 text-sm font-semibold flex items-center justify-center gap-2"><span class="hero-swatch" style="background:#dcecff;box-shadow:inset 0 0 0 1px #a9c8ef" aria-hidden="true"></span>Sky</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -694,7 +718,8 @@
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd', everyday: 'mbw.everyday', outbox: 'mbw.outbox.v1' };
+  const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd', everyday: 'mbw.everyday', outbox: 'mbw.outbox.v1', hero: 'mbw.hero' };
+  const HEROES = ['mint', 'peach', 'sky'];
   const VIEWS = ['day', 'week', 'month'];
 
   function storageGet(key, fallback = null) {
@@ -727,7 +752,7 @@
   const storedView = storageGet(STORAGE.view);
   const state = {
     profile: USERS.includes(storedProfile) ? storedProfile : null,
-    settings: { autoAdd: storageGet(STORAGE.autoAdd) === '1' },
+    settings: { autoAdd: storageGet(STORAGE.autoAdd) === '1', hero: HEROES.includes(storageGet(STORAGE.hero)) ? storageGet(STORAGE.hero) : 'mint' },
     ui: {
       view: VIEWS.includes(storedView) ? storedView : 'day',
       anchor: istToday(),
@@ -2506,6 +2531,7 @@
     $('#auto-add-track').classList.toggle('bg-ink', state.settings.autoAdd);
     $('#auto-add-track').classList.toggle('bg-line-strong', !state.settings.autoAdd);
     $('#auto-add-knob').style.transform = state.settings.autoAdd ? 'translateX(20px)' : '';
+    $$('[data-hero-option]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.heroOption === state.settings.hero)));
   }
 
   function setProfile(name) {
@@ -2517,6 +2543,13 @@
 
   $('#profile-chip').addEventListener('click', () => { drawProfile(); openDialog('#menu'); });
   $$('[data-menu-profile]').forEach((b) => b.addEventListener('click', () => setProfile(b.dataset.menuProfile)));
+  $$('[data-hero-option]').forEach((b) => b.addEventListener('click', () => {
+    state.settings.hero = b.dataset.heroOption;
+    storageSet(STORAGE.hero, state.settings.hero);
+    if (state.settings.hero === 'mint') delete document.documentElement.dataset.hero;
+    else document.documentElement.dataset.hero = state.settings.hero;
+    drawProfile();
+  }));
   $('#auto-add-switch').addEventListener('click', () => {
     state.settings.autoAdd = !state.settings.autoAdd;
     storageSet(STORAGE.autoAdd, state.settings.autoAdd ? '1' : '0');
