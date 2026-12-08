@@ -3,7 +3,7 @@
 //   /vendor/*  cache first: the file names carry the library version and never change
 //   the rest   network first with a 3 s timeout, falling back to the cache, so a deploy can
 //              never pair a new page with an old shared module
-const VERSION = 'mbw-v6';
+const VERSION = 'mbw-v7';
 const SHARED = [
   '/shared/analytics.js', '/shared/bundles.js', '/shared/constants.js', '/shared/csv.js', '/shared/dates.js', '/shared/keywords-india.js', '/shared/money.js',
   '/shared/parser.js', '/shared/resolve.js', '/shared/summary.js', '/shared/voice-commands.js',
@@ -14,7 +14,7 @@ const VENDOR = [
   '/vendor/figtree-latin-wght-5.3.1.woff2', '/vendor/figtree-latin-ext-wght-5.3.1.woff2',
   '/vendor/bricolage-grotesque-latin-wght-5.3.1.woff2', '/vendor/bricolage-grotesque-latin-ext-wght-5.3.1.woff2',
 ];
-const SHELL = ['/', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', ...VENDOR, ...SHARED];
+const SHELL = ['/', '/manifest.json', '/icons/favicon-32.png', '/icons/icon-192.png', '/icons/icon-512.png', ...VENDOR, ...SHARED];
 const NETWORK_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (event) => {
