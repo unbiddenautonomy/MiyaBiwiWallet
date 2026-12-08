@@ -35,11 +35,6 @@
       --color-up: #c2410c;
       --color-down: #15803d;
       --color-danger: #b42318;
-      --color-lilac: #ece5fa;
-      --color-lilac-line: #dcd0f3;
-      --color-lilac-track: #d9cef0;
-      --color-plum: #3b2f57;
-      --color-plum-2: #5f5475;
     }
     @layer base {
       html { height: 100%; -webkit-tap-highlight-color: transparent; }
@@ -128,9 +123,21 @@
     .tone-good { background: #1f9d68; }
     .tone-warn { background: #e0822a; }
     .tone-info { background: #a3a3a8; }
-    .meter { height: 8px; border-radius: 9999px; background: #d9cef0; overflow: hidden; display: flex; gap: 2px; }
-    /* The headline cards: a soft lilac, plain, with plum text. */
-    .hero { background: #ece5fa; color: #17171a; border: 1px solid #dcd0f3; }
+    .meter { height: 8px; border-radius: 9999px; background: var(--hero-track); overflow: hidden; display: flex; gap: 2px; }
+    /* The headline cards: one plain pastel. Change the six values below to recolour both. */
+    :root {
+      --hero-bg: #d8f3e6;      /* pastel mint */
+      --hero-line: #bfe7d3;
+      --hero-track: #c2e8d5;
+      --hero-2: #3f6656;       /* labels: 5.5:1 on the card */
+      --hero-accent: #1f4d3a;
+      --meter-to-come: #7cc3a0;
+    }
+    .hero { background: var(--hero-bg); color: #17171a; border: 1px solid var(--hero-line); }
+    .hero-2 { color: var(--hero-2); }
+    .hero-accent { color: var(--hero-accent); }
+    .hero-track { background: var(--hero-track); }
+    .hero-line { border-color: var(--hero-line); }
     .meter > span { height: 100%; }
 
     /* Charts */
@@ -233,19 +240,19 @@
       <section id="kpis" hidden aria-label="Summary">
         <div id="kpi-card" class="hero rounded-[16px] px-4 pt-3.5 pb-1.5">
           <div class="flex items-baseline justify-between gap-3">
-            <p id="kpi-title" class="text-[12px] font-semibold uppercase tracking-[0.08em] text-plum-2">Total spend</p>
-            <p id="kpi-count" class="text-xs text-plum-2 tabular"></p>
+            <p id="kpi-title" class="text-[12px] font-semibold uppercase tracking-[0.08em] hero-2">Total spend</p>
+            <p id="kpi-count" class="text-xs hero-2 tabular"></p>
           </div>
           <p id="kpi-total" class="mt-0.5 font-display text-[40px] leading-[1.1] font-semibold tabular"></p>
           <p id="kpi-delta" class="mt-1 text-sm tabular"></p>
-          <p id="kpi-rate" class="mt-1 text-xs text-plum-2 tabular"><span id="kpi-burn"></span><span id="kpi-dot"> · </span><span id="kpi-pace"></span></p>
-          <div id="split-bar" role="img" class="mt-3 flex gap-[2px] h-1.5 rounded-full overflow-hidden bg-lilac-track">
+          <p id="kpi-rate" class="mt-1 text-xs hero-2 tabular"><span id="kpi-burn"></span><span id="kpi-dot"> · </span><span id="kpi-pace"></span></p>
+          <div id="split-bar" role="img" class="mt-3 flex gap-[2px] h-1.5 rounded-full overflow-hidden hero-track">
             <span id="split-husband" class="rounded-l-full" style="background: var(--husband)"></span><span id="split-wife" class="rounded-r-full" style="background: var(--wife)"></span>
           </div>
           <div class="mt-1 -mx-2 grid grid-cols-2">
             <button id="kpi-husband-card" type="button" aria-pressed="false" data-person="Husband"
               class="person-card rounded-[10px] px-2 py-2 text-left transition-colors">
-              <span class="flex items-center gap-1.5 text-xs text-plum-2">
+              <span class="flex items-center gap-1.5 text-xs hero-2">
                 <span class="person-dot size-2 rounded-full" style="background: var(--husband)"></span>Husband
                 <span id="kpi-husband-share" class="ml-auto tabular"></span>
               </span>
@@ -253,7 +260,7 @@
             </button>
             <button id="kpi-wife-card" type="button" aria-pressed="false" data-person="Wife"
               class="person-card rounded-[10px] px-2 py-2 text-left transition-colors">
-              <span class="flex items-center gap-1.5 text-xs text-plum-2">
+              <span class="flex items-center gap-1.5 text-xs hero-2">
                 <span class="person-dot size-2 rounded-full" style="background: var(--wife)"></span>Wife
                 <span id="kpi-wife-share" class="ml-auto tabular"></span>
               </span>
@@ -335,28 +342,28 @@
         <!-- Savings: the headline for the month -->
         <section id="an-hero" class="hero rounded-[16px] px-4 pt-4 pb-3" aria-label="Savings">
           <div class="flex items-baseline justify-between gap-3">
-            <p id="an-hero-label" class="text-[12px] font-semibold uppercase tracking-[0.08em] text-plum-2"></p>
-            <p id="an-hero-rate" class="text-xs text-plum-2 tabular"></p>
+            <p id="an-hero-label" class="text-[12px] font-semibold uppercase tracking-[0.08em] hero-2"></p>
+            <p id="an-hero-rate" class="text-xs hero-2 tabular"></p>
           </div>
           <p id="an-hero-value" class="mt-0.5 font-display text-[40px] leading-[1.1] font-semibold tabular"></p>
-          <p id="an-hero-sub" class="mt-1 text-sm text-plum-2 tabular"></p>
+          <p id="an-hero-sub" class="mt-1 text-sm hero-2 tabular"></p>
           <div id="an-meter" class="meter relative mt-3" role="img"></div>
-          <div id="an-meter-legend" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-plum-2 tabular"></div>
-          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-lilac-line pt-3">
-            <div><p class="text-[11px] text-plum-2">Income</p><p id="an-income" class="font-display text-[17px] font-semibold tabular"></p></div>
-            <div><p id="an-spent-label" class="text-[11px] text-plum-2">Spent so far</p><p id="an-spent" class="font-display text-[17px] font-semibold tabular"></p></div>
-            <div><p id="an-third-label" class="text-[11px] text-plum-2">Projected spend</p><p id="an-third" class="font-display text-[17px] font-semibold tabular"></p></div>
+          <div id="an-meter-legend" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] hero-2 tabular"></div>
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t hero-line pt-3">
+            <div><p class="text-[11px] hero-2">Income</p><p id="an-income" class="font-display text-[17px] font-semibold tabular"></p></div>
+            <div><p id="an-spent-label" class="text-[11px] hero-2">Spent so far</p><p id="an-spent" class="font-display text-[17px] font-semibold tabular"></p></div>
+            <div><p id="an-third-label" class="text-[11px] hero-2">Projected spend</p><p id="an-third" class="font-display text-[17px] font-semibold tabular"></p></div>
           </div>
           <div id="an-safe" hidden class="mt-3 rounded-[12px] bg-white/70 px-3 py-2.5 flex items-center justify-between gap-3">
             <span class="min-w-0">
               <span class="block text-sm font-semibold">Safe to spend each day</span>
-              <span id="an-safe-label" class="block text-xs text-plum-2"></span>
+              <span id="an-safe-label" class="block text-xs hero-2"></span>
             </span>
             <span id="an-safe-value" class="shrink-0 whitespace-nowrap font-display text-[22px] font-semibold tabular"></span>
           </div>
           <div class="mt-2 -mx-1 flex items-center justify-between gap-2">
-            <p id="an-goal-text" class="px-1 text-xs text-plum-2 tabular min-w-0 truncate"></p>
-            <button id="an-goal-btn" type="button" class="h-11 shrink-0 rounded-[10px] px-3 text-sm font-semibold text-plum active:bg-white/70"></button>
+            <p id="an-goal-text" class="px-1 text-xs hero-2 tabular min-w-0 truncate"></p>
+            <button id="an-goal-btn" type="button" class="h-11 shrink-0 rounded-[10px] px-3 text-sm font-semibold hero-accent active:bg-white/70"></button>
           </div>
         </section>
 
@@ -1057,7 +1064,7 @@
     const delta = $('#kpi-delta');
     const compare = data.compare;
     let deltaText = '';
-    let deltaClass = 'text-plum-2';
+    let deltaClass = 'hero-2';
     if (data.previous && compare) {
       const base = compare.cut && data.previous.to_date ? data.previous.to_date.summary : data.previous.summary;
       const prev = base.total_paise - (d.leaveOutFixed ? base.fixed_paise : 0);
@@ -2868,8 +2875,8 @@
     step('an-week', '#an-week', () => drawAnWeek(r));
   }
 
-  // Where the income goes, on the lilac card: spent in plum, still to come lighter, left in green.
-  const METER = { spent: '#3b2f57', toCome: '#a99cd0', over: '#e0622a', left: '#2f9e6b' };
+  // Where the income goes, on the pastel card: spent dark, still to come lighter, left in white.
+  const METER = { spent: 'var(--hero-accent)', toCome: 'var(--meter-to-come)', over: '#e0622a', left: '#ffffff' };
 
   function drawAnHero(r) {
     const hasIncome = r.income.total_paise > 0;
@@ -2908,14 +2915,14 @@
       const seg = (paise, colour) => (paise > 0 ? `<span style="width:${(paise / whole) * 100}%;background:${colour}"></span>` : '');
       const goal = r.goal && r.goal.paise < income ? r.goal.paise : null;
       meter.innerHTML = `${seg(spent, METER.spent)}${seg(toCome, over ? METER.over : METER.toCome)}${seg(left, METER.left)}${goal !== null
-        ? `<i class="absolute inset-y-0 w-[3px] bg-white" style="left:calc(${((income - goal) / whole) * 100}% - 1px)"></i>` : ''}`;
+        ? `<i class="absolute inset-y-0 w-[3px]" style="background:var(--hero-accent);left:calc(${((income - goal) / whole) * 100}% - 1px)"></i>` : ''}`;
       meter.setAttribute('aria-label', `Spent ${wholeMoney(spent)}${toCome ? `, ${wholeMoney(toCome)} still to come` : ''}, ${wholeMoney(left)} left, of ${wholeMoney(income)} income.`);
-      const key = (colour, text) => `<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" style="background:${colour}"></span>${text}</span>`;
+      const key = (colour, text) => `<span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full ring-1 ring-black/10" style="background:${colour}"></span>${text}</span>`;
       legend.innerHTML = [
         key(METER.spent, `Spent ${wholeMoney(spent)}`),
         toCome ? key(over ? METER.over : METER.toCome, `To come ${wholeMoney(toCome)}`) : '',
         left ? key(METER.left, `${cur ? 'Left' : 'Saved'} ${wholeMoney(left)}`) : '',
-        goal !== null ? '<span class="inline-flex items-center gap-1.5"><span class="w-[3px] h-2.5 rounded-sm bg-white ring-1 ring-lilac-line"></span>Goal line</span>' : '',
+        goal !== null ? '<span class="inline-flex items-center gap-1.5"><span class="w-[3px] h-2.5 rounded-sm" style="background:var(--hero-accent)"></span>Goal line</span>' : '',
       ].join('');
     }
 
