@@ -10,12 +10,19 @@
 //   PATCH  /api/expenses/:id              optimistic concurrency with expected_version
 //   DELETE /api/expenses/:id              soft delete
 //   POST   /api/expenses/:id/restore      undo a delete
+//   GET    /api/incomes                   every live income entry
+//   POST   /api/incomes                   a monthly take-home or a one-off earning
+//   PATCH  /api/incomes/:id               edit; a monthly amount can change from a given month
+//   DELETE /api/incomes/:id               soft delete
+//   GET    /api/settings, PUT /api/settings   the monthly savings goal
+//   GET    /api/analytics?month=YYYY-MM   savings, projection, trends and insights for a month
 //
 // Every error body is { error, code, field? }. The page, the Worker and the tests share the
 // modules in public/shared/, so a preview and a saved row cannot disagree.
 
 import { CATEGORIES, LIMITS, USERS } from '../public/shared/constants.js';
-import { addDays, diffDays, istToday, isValidDate } from '../public/shared/dates.js';
+import { ANALYTICS, analyze, incomeCounts } from '../public/shared/analytics.js';
+import { addDays, addMonths, diffDays, istToday, isValidDate, rangeFor } from '../public/shared/dates.js';
 import { parseAmountInput, toPaise } from '../public/shared/money.js';
 import { normalizeCategory, parseExpenseText } from '../public/shared/parser.js';
 import { RESOLVE_ERRORS, isAllowedDate, resolveExpense, tidyDescription } from '../public/shared/resolve.js';
@@ -55,7 +62,7 @@ function corsHeaders(request, env) {
   const origin = request.headers.get('Origin');
   const allowed = allowedOrigins(env);
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Cf-Access-Jwt-Assertion',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -162,7 +169,7 @@ function checkAmountSize(paise, confirmLarge) {
 
 function parseId(raw) {
   const id = /^\d+$/.test(raw) ? Number(raw) : NaN;
-  if (!Number.isSafeInteger(id) || id <= 0) throw fail(400, 'invalid_id', 'The expense id must be a positive whole number.');
+  if (!Number.isSafeInteger(id) || id <= 0) throw fail(400, 'invalid_id', 'The id must be a positive whole number.');
   return id;
 }
 
@@ -454,6 +461,233 @@ async function previewParse(request, env) {
 }
 
 // ---------------------------------------------------------------------------
+// Income, the savings goal and analytics
+// ---------------------------------------------------------------------------
+
+const INCOME_COLUMNS = `id, client_id, user_name, description, amount_paise, kind, start_date, end_date,
+                        version, created_at, updated_at, deleted_at`;
+const INCOME_KINDS = ['monthly', 'one_off'];
+const MONTH_RE = /^\d{4}-\d{2}$/;
+
+function incomeToApi(row) {
+  return {
+    id: row.id,
+    client_id: row.client_id ?? null,
+    user_name: row.user_name,
+    description: row.description,
+    amount_paise: row.amount_paise,
+    kind: row.kind,
+    start_date: row.start_date,
+    end_date: row.end_date ?? null,
+    version: row.version,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+/** A month as YYYY-MM, returned as its first day. It cannot be after the current IST month. */
+function parseMonth(value, field) {
+  const bad = () => fail(400, 'invalid_month', `${field} must be a month written YYYY-MM, from 2020-01 up to this month.`, field);
+  if (typeof value !== 'string' || !MONTH_RE.test(value) || !isValidDate(`${value}-01`)) throw bad();
+  const month = `${value}-01`;
+  if (month < LIMITS.MIN_DATE || month > `${istToday().slice(0, 7)}-01`) throw bad();
+  return month;
+}
+
+function parseIncomeDate(kind, value) {
+  if (kind === 'monthly') return parseMonth(value, 'start');
+  if (!isAllowedDate(value, istToday())) throw fail(400, 'invalid_date', RESOLVE_ERRORS.invalid_date.message, 'start');
+  return value;
+}
+
+function parseIncomeDescription(value, kind) {
+  if (value === undefined || value === null || value === '') return kind === 'monthly' ? 'Salary' : 'Extra income';
+  if (typeof value !== 'string') throw fail(400, 'invalid_description', 'description must be a string.', 'description');
+  const description = tidyDescription(value);
+  if (!description) throw fail(400, 'invalid_description', 'The description cannot be empty.', 'description');
+  return description;
+}
+
+function parseIncomeAmount(value) {
+  const paise = parsePaise(value);
+  if (paise > LIMITS.AMOUNT_MAX_PAISE) throw sizeError(paise);
+  return paise;
+}
+
+const incomeNotFound = () => fail(404, 'not_found', 'That income entry no longer exists.');
+
+async function listIncomes(request, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${INCOME_COLUMNS} FROM incomes WHERE deleted_at IS NULL
+      ORDER BY kind, start_date DESC, id DESC`,
+  ).all();
+  return json(request, env, { incomes: results.map(incomeToApi) });
+}
+
+async function createIncome(request, env) {
+  const body = await readJson(request);
+  const user = parseUser(presentOnCreate(body, 'user_name') ? body.user_name : undefined);
+  const clientId = presentOnCreate(body, 'client_id') ? parseClientId(body.client_id) : null;
+  const kind = body.kind;
+  if (!INCOME_KINDS.includes(kind)) throw fail(400, 'invalid_kind', 'kind must be monthly or one_off.', 'kind');
+  const amount = parseIncomeAmount(body.amount_paise);
+  const start = parseIncomeDate(kind, body.start);
+  const description = parseIncomeDescription(body.description, kind);
+
+  const [inserted, selected] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO incomes (client_id, user_name, description, amount_paise, kind, start_date)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT DO NOTHING
+       RETURNING ${INCOME_COLUMNS}`,
+    ).bind(clientId, user, description, amount, kind, start),
+    env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE client_id = ?1`).bind(clientId),
+  ]);
+  if (inserted.results.length) return json(request, env, { income: incomeToApi(inserted.results[0]) }, 201);
+  return json(request, env, { income: incomeToApi(selected.results[0]), duplicate: true }, 200);
+}
+
+/**
+ * Edits an income entry. A monthly amount changed with from_month after its first month keeps the
+ * months before as they were: the entry ends the month before and a new one starts at from_month.
+ * end_month stops a monthly entry after that month (null starts it again).
+ */
+async function updateIncome(request, env, id) {
+  const body = await readJson(request);
+  const current = await env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+  if (!current) throw incomeNotFound();
+  if (has(body, 'expected_version')) {
+    if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 1) {
+      throw fail(400, 'invalid_version', 'expected_version must be a whole number of 1 or more.', 'expected_version');
+    }
+    if (body.expected_version !== current.version) {
+      throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.', undefined, { income: incomeToApi(current) });
+    }
+  }
+  const next = { ...current };
+  if (has(body, 'amount_paise')) next.amount_paise = parseIncomeAmount(body.amount_paise);
+  if (has(body, 'description')) next.description = parseIncomeDescription(body.description, current.kind);
+  if (has(body, 'user_name')) next.user_name = parseUser(body.user_name);
+  if (has(body, 'start')) next.start_date = parseIncomeDate(current.kind, body.start);
+  if (has(body, 'end_month')) {
+    if (current.kind !== 'monthly') throw fail(400, 'invalid_end', 'Only a monthly income can be stopped.', 'end_month');
+    next.end_date = body.end_month === null ? null : parseMonth(body.end_month, 'end_month');
+  }
+  if (next.end_date && next.end_date < next.start_date) {
+    throw fail(400, 'invalid_end', 'A monthly income cannot stop before it starts.', 'end_month');
+  }
+  const changed = ['amount_paise', 'description', 'user_name', 'start_date', 'end_date'].some((k) => next[k] !== current[k]);
+  if (!changed) throw fail(400, 'nothing_to_update', 'Nothing to update.');
+
+  let split = null;
+  if (has(body, 'from_month') && current.kind === 'monthly') {
+    split = parseMonth(body.from_month, 'from_month');
+    if (split <= current.start_date || (current.end_date && split > current.end_date)) split = null;
+  }
+  const update = (row, version) => env.DB.prepare(
+    `UPDATE incomes
+        SET amount_paise = ?3, description = ?4, user_name = ?5, start_date = ?6, end_date = ?7,
+            version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ?1 AND version = ?2 AND deleted_at IS NULL
+      RETURNING ${INCOME_COLUMNS}`,
+  ).bind(id, version, row.amount_paise, row.description, row.user_name, row.start_date, row.end_date);
+
+  if (!split) {
+    const row = await update(next, current.version).first();
+    if (!row) throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.');
+    return json(request, env, { income: incomeToApi(row) });
+  }
+  // The months before from_month keep the old entry; from_month onwards gets the new values.
+  const before = { ...current, end_date: addMonths(split, -1) };
+  const [ended, inserted] = await env.DB.batch([
+    update(before, current.version),
+    env.DB.prepare(
+      `INSERT INTO incomes (user_name, description, amount_paise, kind, start_date, end_date)
+       VALUES (?1, ?2, ?3, 'monthly', ?4, ?5)
+       RETURNING ${INCOME_COLUMNS}`,
+    ).bind(next.user_name, next.description, next.amount_paise, split, current.end_date),
+  ]);
+  if (!ended.results.length) throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.');
+  return json(request, env, { income: incomeToApi(inserted.results[0]), previous: incomeToApi(ended.results[0]) });
+}
+
+async function deleteIncome(request, env, id) {
+  const row = await env.DB.prepare(
+    `UPDATE incomes
+        SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ?1 AND deleted_at IS NULL
+      RETURNING id`,
+  ).bind(id).first();
+  if (!row) throw incomeNotFound();
+  return json(request, env, { deleted: true, id });
+}
+
+async function readGoal(env) {
+  const row = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'savings_goal_paise'`).first();
+  const n = row ? Number(row.value) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+async function getSettings(request, env) {
+  return json(request, env, { savings_goal_paise: await readGoal(env) });
+}
+
+async function putSettings(request, env) {
+  const body = await readJson(request);
+  if (!has(body, 'savings_goal_paise')) throw fail(400, 'nothing_to_update', 'Send savings_goal_paise.');
+  const goal = body.savings_goal_paise;
+  if (goal === null || goal === 0) {
+    await env.DB.prepare(`DELETE FROM settings WHERE key = 'savings_goal_paise'`).run();
+    return json(request, env, { savings_goal_paise: null });
+  }
+  const paise = parseIncomeAmount(goal);
+  await env.DB.prepare(
+    `INSERT INTO settings (key, value) VALUES ('savings_goal_paise', ?1)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).bind(String(paise)).run();
+  return json(request, env, { savings_goal_paise: paise });
+}
+
+async function analytics(request, env, url) {
+  const month = parseMonth(url.searchParams.get('month') || istToday().slice(0, 7), 'month');
+  const end = rangeFor('month', month).end;
+  const start = addMonths(month, -(ANALYTICS.HISTORY_MONTHS - 1));
+  const [groups, incomes, goal, top] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT expense_date, user_name, category, SUM(amount_paise) AS amount_paise, COUNT(*) AS n
+         FROM expenses
+        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        GROUP BY expense_date, user_name, category`,
+    ).bind(start, end),
+    env.DB.prepare(
+      `SELECT ${INCOME_COLUMNS} FROM incomes
+        WHERE deleted_at IS NULL AND start_date <= ?2 AND (end_date IS NULL OR end_date >= ?1)
+        ORDER BY kind, start_date DESC, id DESC`,
+    ).bind(start, end),
+    env.DB.prepare(`SELECT value FROM settings WHERE key = 'savings_goal_paise'`),
+    env.DB.prepare(
+      `SELECT description, amount_paise, expense_date, category, user_name
+         FROM expenses
+        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        ORDER BY amount_paise DESC, id DESC
+        LIMIT 3`,
+    ).bind(month, end),
+  ]);
+  const goalValue = goal.results.length ? Number(goal.results[0].value) : NaN;
+  const incomeRows = incomes.results.map(incomeToApi);
+  const result = analyze({
+    rows: groups.results,
+    incomes: incomeRows,
+    goalPaise: Number.isSafeInteger(goalValue) && goalValue > 0 ? goalValue : null,
+    month,
+    today: istToday(),
+    top: top.results,
+  });
+  return json(request, env, { ...result, incomes: incomeRows.filter((i) => incomeCounts(i, month)) });
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -485,6 +719,27 @@ async function route(request, env, schema) {
     if (method === 'GET') return listExpenses(request, env, url);
     if (method === 'POST') return createExpense(request, env);
     throw methodNotAllowed();
+  }
+  if (path === '/api/incomes') {
+    if (method === 'GET') return listIncomes(request, env);
+    if (method === 'POST') return createIncome(request, env);
+    throw methodNotAllowed();
+  }
+  const income = path.match(/^\/api\/incomes\/([^/]+)$/);
+  if (income) {
+    const id = parseId(income[1]);
+    if (method === 'PATCH') return updateIncome(request, env, id);
+    if (method === 'DELETE') return deleteIncome(request, env, id);
+    throw methodNotAllowed();
+  }
+  if (path === '/api/settings') {
+    if (method === 'GET') return getSettings(request, env);
+    if (method === 'PUT') return putSettings(request, env);
+    throw methodNotAllowed();
+  }
+  if (path === '/api/analytics') {
+    if (method !== 'GET') throw methodNotAllowed();
+    return analytics(request, env, url);
   }
   const restore = path.match(/^\/api\/expenses\/([^/]+)\/restore$/);
   if (restore) {
