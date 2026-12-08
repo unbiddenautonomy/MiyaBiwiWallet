@@ -125,10 +125,13 @@
 
     /* Section tabs in the header: type only, the current one in ink with a short rule under it. */
     .app-logo { border-radius: 6px; filter: drop-shadow(0 1px 1.5px rgba(23, 23, 26, .14)); }
-    .app-tab { position: relative; font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: #a3a3a8; transition: color .15s; }
+    .app-tab { position: relative; font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: #a3a3a8; transition: color .15s; }
     .app-tab[aria-selected="true"] { color: var(--ink); }
     @media (max-width: 359px) { .app-tab { font-size: 18px; } }
     .app-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; bottom: 6px; width: 18px; height: 3px; border-radius: 3px; background: var(--ink); }
+    /* Three tabs and the profile chip share one row, down to a 320 px phone. */
+    @media (max-width: 379px) { .app-tab { font-size: 17px; padding-left: 6px; padding-right: 6px; } .app-tab[aria-selected="true"]::after { left: 6px; } }
+    @media (max-width: 339px) { .app-tab { font-size: 15px; padding-left: 4px; padding-right: 4px; } .app-tab[aria-selected="true"]::after { left: 4px; } }
     .tone-dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; margin-top: 7px; }
     .tone-good { background: #1f9d68; }
     .tone-warn { background: #e0822a; }
@@ -186,11 +189,12 @@
   <header id="app-header" class="shrink-0 bg-paper text-ink" style="padding-top: env(safe-area-inset-top)">
     <div class="max-w-xl mx-auto h-14 flex items-center justify-between gap-1 pl-1.5 pr-1">
       <div class="flex min-w-0 items-center gap-1">
-        <img src="/icons/icon-192.png" alt="" width="36" height="36" class="app-logo size-9 shrink-0">
+        <img src="/icons/icon-192.png" alt="" width="36" height="36" class="app-logo size-9 shrink-0 max-[359px]:hidden">
         <h1 class="sr-only">MiyaBiwi Wallet</h1>
         <nav id="app-tabs" role="tablist" aria-label="Section" class="flex items-center">
           <button type="button" role="tab" data-tab="spending" aria-selected="true" aria-controls="spending-view" class="app-tab h-11 px-2">Spending</button>
           <button type="button" role="tab" data-tab="analytics" aria-selected="false" aria-controls="analytics-view" tabindex="-1" class="app-tab h-11 px-2">Analytics</button>
+          <button type="button" role="tab" data-tab="bundles" aria-selected="false" aria-controls="bundles-view" tabindex="-1" class="app-tab h-11 px-2">Bundles</button>
         </nav>
       </div>
       <div class="flex min-w-0 items-center gap-1">
@@ -198,7 +202,7 @@
         <button id="profile-chip" type="button" aria-haspopup="dialog"
           class="h-11 pl-1.5 pr-2.5 rounded-full flex items-center gap-2 text-sm font-semibold active:bg-sunken">
           <span id="profile-disc" class="person-disc size-8 rounded-full flex items-center justify-center text-sm font-bold bg-sunken text-ink-3">?</span>
-          <span id="profile-name" class="truncate max-[399px]:hidden">Choose</span>
+          <span id="profile-name" class="truncate max-[459px]:hidden">Choose</span>
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4 text-ink-3" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 8 4 4 4-4"/></svg>
         </button>
       </div>
@@ -455,6 +459,44 @@
         </section>
       </div>
     </div>
+    <div id="bundles-view" hidden role="tabpanel" aria-label="Bundles" class="max-w-xl mx-auto px-3 pt-1 pb-6 space-y-3">
+      <div id="bn-loading" hidden class="space-y-3" aria-busy="true" aria-label="Loading">
+        <div class="h-44 rounded-[16px] bg-sunken animate-pulse"></div>
+        <div class="h-64 rounded-[14px] bg-sunken animate-pulse"></div>
+      </div>
+      <div id="bn-error" hidden class="card p-5 text-center space-y-3">
+        <p class="font-display text-lg font-semibold">Couldn't load bundles</p>
+        <p id="bn-error-text" class="text-sm text-ink-2"></p>
+        <button id="bn-retry" type="button" class="btn-primary h-11 px-5">Retry</button>
+      </div>
+      <div id="bn-body" hidden class="space-y-3">
+        <section class="hero rounded-[16px] px-4 pt-4 pb-3" aria-label="Cash taken out">
+          <div class="flex items-baseline justify-between gap-3">
+            <p class="text-[12px] font-semibold uppercase tracking-[0.08em] hero-2">Taken out this month</p>
+            <p class="text-xs hero-2 tabular">1 bundle = ₹50,000</p>
+          </div>
+          <p id="bn-month-value" class="mt-0.5 font-display text-[40px] leading-[1.1] font-semibold tabular"></p>
+          <p id="bn-month-sub" class="mt-1 text-sm hero-2 tabular"></p>
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t hero-line pt-3">
+            <div><p class="text-[11px] hero-2">Last month</p><p id="bn-last" class="font-display text-[17px] font-semibold tabular"></p></div>
+            <div><p id="bn-year-label" class="text-[11px] hero-2">This year</p><p id="bn-year" class="font-display text-[17px] font-semibold tabular"></p></div>
+            <div><p class="text-[11px] hero-2">All time</p><p id="bn-all" class="font-display text-[17px] font-semibold tabular"></p></div>
+          </div>
+        </section>
+        <section class="card px-4 pt-3 pb-2" aria-label="Records">
+          <div class="flex items-baseline justify-between gap-2">
+            <h2 class="font-display text-lg font-semibold">Records</h2>
+            <span class="text-xs text-ink-3">Tap one to change it</span>
+          </div>
+          <div id="bn-list" class="mt-1"></div>
+          <div id="bn-empty" hidden class="py-3 text-sm text-ink-2 space-y-1">
+            <p>No bundles yet. Type or say what you took out in the box below, for example:</p>
+            <p class="font-medium text-ink">"Took out 2 bundles yesterday" · "1 lakh on 5 Dec" · "Dedh lakh from locker"</p>
+            <p>On the Spending tab, a note that says bundles or bands comes here too.</p>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>
 
   <footer id="composer" class="shrink-0 bg-surface/95 backdrop-blur border-t border-line" style="padding-bottom: env(safe-area-inset-bottom)">
@@ -473,7 +515,7 @@
           class="field h-11 w-48 shrink-0 rounded-full! px-3 text-base">
       </div>
       <form id="add-form" class="flex items-center gap-2" autocomplete="off">
-        <label for="quick-text" class="sr-only">What did you spend on?</label>
+        <label id="quick-text-label" for="quick-text" class="sr-only">What did you spend on?</label>
         <input id="quick-text" type="text" inputmode="text" enterkeyhint="done" placeholder="Swiggy dinner 480"
           class="flex-1 min-w-0 h-12 rounded-[14px] bg-[#f1f0ec] px-4 text-base placeholder:text-[#9a9aa0] focus:outline-none focus:bg-white focus:ring-2 focus:ring-ink/80">
         <button id="mic-btn" type="button" aria-label="Speak your expense" aria-pressed="false"
@@ -661,6 +703,57 @@
     </div>
   </div>
 
+  <!-- Cash bundles: edit one record -->
+  <div id="bundle-sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
+    <div data-close="bundle-sheet" class="absolute inset-0 bg-ink/40"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="bundle-title"
+      class="sheet-enter sheet-panel relative w-full max-w-xl p-4 space-y-4 max-h-[90dvh] overflow-y-auto"
+      style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h2 id="bundle-title" class="font-display text-xl font-semibold">Bundles taken out</h2>
+          <p id="bundle-subtitle" class="text-xs text-ink-3 truncate"></p>
+        </div>
+        <button type="button" data-close="bundle-sheet" aria-label="Close" class="size-11 shrink-0 rounded-full bg-sunken text-ink-2 flex items-center justify-center"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-4" aria-hidden="true"><path stroke-linecap="round" d="m5 5 10 10M15 5 5 15"/></svg></button>
+      </div>
+      <form id="bundle-form" class="grid grid-cols-2 gap-3" novalidate>
+        <div>
+          <label for="bundle-count" class="block text-xs font-semibold text-ink-3 mb-1">Bundles</label>
+          <input id="bundle-count" type="text" inputmode="decimal" autocomplete="off" placeholder="2"
+            class="field w-full h-11 px-3 text-base tabular">
+        </div>
+        <div>
+          <label for="bundle-amount" class="block text-xs font-semibold text-ink-3 mb-1">Amount (₹)</label>
+          <input id="bundle-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="1,00,000"
+            class="field w-full h-11 px-3 text-base tabular">
+        </div>
+        <div>
+          <label for="bundle-date" class="block text-xs font-semibold text-ink-3 mb-1">Date</label>
+          <div class="field relative h-11">
+            <span class="pointer-events-none absolute inset-0 flex items-center px-3 text-base"><span id="bundle-date-label" class="truncate tabular"></span></span>
+            <input id="bundle-date" type="date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer appearance-none">
+          </div>
+        </div>
+        <div>
+          <span class="block text-xs font-semibold text-ink-3 mb-1">Who</span>
+          <div role="radiogroup" aria-label="Who took it out" class="seg grid-cols-2 text-sm">
+            <button type="button" role="radio" data-bundle-user="Husband" class="bundle-user h-[38px]">Husband</button>
+            <button type="button" role="radio" data-bundle-user="Wife" class="bundle-user h-[38px]">Wife</button>
+          </div>
+        </div>
+        <div class="col-span-2">
+          <label for="bundle-note" class="block text-xs font-semibold text-ink-3 mb-1">Note</label>
+          <input id="bundle-note" type="text" maxlength="200" autocomplete="off" placeholder="From the locker, for Diwali"
+            class="field w-full h-11 px-3 text-base">
+        </div>
+        <p id="bundle-error" hidden class="col-span-2 -mt-1 text-xs font-semibold text-danger" role="alert"></p>
+        <button id="bundle-save" type="submit" class="btn-primary col-span-2 h-12 mt-1">Save changes</button>
+        <button id="bundle-delete" type="button" class="btn-quiet col-span-2 h-11 text-danger">Delete</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Savings goal -->
   <div id="goal-sheet" hidden class="fixed inset-0 z-40 flex items-end sm:items-center justify-center">
     <div data-close="goal-sheet" class="absolute inset-0 bg-ink/40"></div>
@@ -714,6 +807,7 @@
   import { ANALYTICS } from '/shared/analytics.js';
   import { formatMoney, formatMoneyCompact, parseAmountInput } from '/shared/money.js';
   import { resolveExpense } from '/shared/resolve.js';
+  import { bundlesToPaise, formatBundles, isBundleNote, paiseToBundles, resolveBundle, summarizeBundles } from '/shared/bundles.js';
   import { summarize } from '/shared/summary.js';
   import { csvFileName, toCsv } from '/shared/csv.js';
   import { VOICE, VOICE_MESSAGES, finishMessage, initialVoice, shouldAutoAdd, voiceStep } from '/shared/voice-machine.js';
@@ -766,7 +860,7 @@
       everydayOnly: storageGet(STORAGE.everyday) === '1',
       chartTab: 'category',
       showPrevious: true,
-      tab: window.location.hash === '#analytics' ? 'analytics' : 'spending',
+      tab: ({ '#analytics': 'analytics', '#bundles': 'bundles' })[window.location.hash] || 'spending',
       sheetId: null,
       trayId: null,
       micMode: 'voice',
@@ -781,6 +875,7 @@
     net: { seq: 0, epoch: 0, writes: 0, controller: null },
     charts: { category: null, trend: null, anTrend: null, anCats: null, anWeek: null },
     analytics: { month: `${istToday().slice(0, 7)}-01`, status: 'idle', data: null, error: null, seq: 0, fetchedAt: 0, incomes: null },
+    bundles: { status: 'idle', rows: [], error: null, seq: 0, fetchedAt: 0 },
   };
 
   function emptyDraft() {
@@ -791,6 +886,9 @@
       date: null, dateManual: false,
       description: null, descriptionManual: false,
       spentBy: null, confirmLarge: false, resolved: null,
+      // Cash bundles: a note that names bundles or bands (or any note on the Bundles tab) is saved
+      // there instead. notBundle is set when someone taps the Bundles chip to keep it an expense.
+      bundle: null, notBundle: false,
     };
   }
   state.draft = emptyDraft();
@@ -1768,7 +1866,26 @@
       today: istToday(),
       confirm_large: d.confirmLarge,
     });
+    const asBundle = state.ui.tab === 'bundles' || (!d.notBundle && isBundleNote(d.text));
+    d.bundle = asBundle ? resolveBundle({
+      text: d.text,
+      amount_paise: d.amountManual ? d.amountPaise : undefined,
+      withdrawn_on: d.dateManual ? d.date : undefined,
+      note: d.descriptionManual ? (d.description || '') : undefined,
+      today: istToday(),
+    }) : null;
     drawPill();
+  }
+
+  /** What the voice helpers should judge: the bundle draft when there is one, else the expense. */
+  function activeResolved() {
+    const b = state.draft.bundle;
+    if (!b) return state.draft.resolved;
+    return {
+      ok: b.ok,
+      code: b.ok ? null : (b.code === 'bundle_amount_missing' ? 'amount_missing' : b.code),
+      parsed: { amount_ambiguous: Boolean(b.parsed && b.parsed.mismatch) },
+    };
   }
 
   let previewTimer = null;
@@ -1810,6 +1927,10 @@
       $('#pill-category').setAttribute('aria-expanded', 'false');
       return;
     }
+    if (d.bundle) { drawBundlePill(); return; }
+    $('#pill-category').classList.remove('btn-primary');
+    $('#pill-category').hidden = false;
+    $('#draft-amount').placeholder = '₹ amount';
     const f = r.fields;
     const parsed = r.parsed;
     const ambiguous = Boolean(parsed && parsed.amount_ambiguous && !d.amountManual);
@@ -1860,6 +1981,53 @@
     }
   }
 
+  /** The preview pill for cash bundles: amount and count, date, who and the note. */
+  function drawBundlePill() {
+    const d = state.draft;
+    const b = d.bundle;
+    const f = b.fields;
+    const mismatch = Boolean(b.parsed && b.parsed.mismatch && !d.amountManual);
+    const amountChip = $('#pill-amount');
+    amountChip.textContent = f.amount_paise ? `${formatBundles(f.bundles)} · ${formatMoney(f.amount_paise)}` : 'How many bundles?';
+    amountChip.classList.toggle('btn-primary', !mismatch);
+    for (const c of ['bg-[#fff1cc]', 'text-[#5c3d00]', 'border', 'border-dashed', 'border-[#d9a12b]']) amountChip.classList.toggle(c, mismatch);
+    amountChip.setAttribute('aria-label', `${amountChip.textContent}. Change`);
+    amountChip.hidden = editingChip === 'amount';
+    const amountInput = $('#draft-amount');
+    amountInput.hidden = editingChip !== 'amount';
+    amountInput.placeholder = 'Bundles or ₹';
+
+    const onBundlesTab = state.ui.tab === 'bundles';
+    const cat = $('#pill-category');
+    cat.hidden = onBundlesTab;
+    cat.innerHTML = '💵 Bundles <span aria-hidden="true" class="ml-0.5 opacity-60">✕</span>';
+    cat.setAttribute('aria-label', 'Saving to Bundles. Tap to save it as an expense instead');
+    cat.setAttribute('aria-expanded', 'false');
+    $('#draft-tray').hidden = true;
+
+    $('#pill-date').textContent = f.withdrawn_on ? friendlyDay(f.withdrawn_on, istToday()) : 'Pick a date';
+    $('#pill-date').setAttribute('aria-label', `Date ${$('#pill-date').textContent}. Change`);
+    const who = d.spentBy || state.profile || 'Husband';
+    $('#pill-user').innerHTML = `${personDisc(who, 'size-7 text-sm')}<span>${escapeHtml(who)}</span>`;
+    $('#pill-user').setAttribute('aria-label', `Taken out by ${who}. Switch`);
+    const desc = $('#pill-description');
+    desc.textContent = f.note || 'Add a note';
+    desc.setAttribute('aria-label', `Note ${f.note || ''}. Change`);
+    desc.hidden = editingChip === 'description';
+    $('#draft-description').hidden = editingChip !== 'description';
+
+    const choices = $('#amount-choices');
+    choices.hidden = !mismatch;
+    if (mismatch) {
+      const counted = bundlesToPaise(b.parsed.count);
+      const opts = [
+        { paise: b.parsed.amount_paise, label: `${formatMoney(b.parsed.amount_paise)} (${formatBundles(paiseToBundles(b.parsed.amount_paise))})`, on: true },
+        { paise: counted, label: `${formatBundles(b.parsed.count)} (${formatMoney(counted)})`, on: false },
+      ];
+      choices.innerHTML = `<span class="shrink-0 text-xs font-semibold text-[#8a5a00]">Which one?</span>${opts.map((o) => `<button type="button" data-choice="${o.paise / 100}" class="choice h-11 min-w-11 shrink-0 px-3.5 rounded-full ${o.on ? 'border-2 border-ink' : 'border border-line-strong'} bg-white font-semibold tabular">${escapeHtml(o.label)}</button>`).join('')}`;
+    }
+  }
+
   function resetDraft() {
     state.draft = emptyDraft();
     quickText.value = '';
@@ -1893,7 +2061,9 @@
   $('#pill-amount').addEventListener('click', () => {
     editingChip = 'amount';
     const input = $('#draft-amount');
-    input.value = state.draft.amountManual ? plainRupees(state.draft.amountPaise) : '';
+    input.value = state.draft.amountManual
+      ? (state.draft.bundle ? String(paiseToBundles(state.draft.amountPaise)) : plainRupees(state.draft.amountPaise))
+      : '';
     drawPill();
     input.focus();
   });
@@ -1904,12 +2074,14 @@
       state.draft.amountManual = false;
       state.draft.amountPaise = null;
     } else {
-      const paise = parseAmountInput(value);
+      let paise = parseAmountInput(value);
       if (paise === null) {
-        setDraftError('Enter an amount like 480 or 1,250.50');
+        setDraftError(state.draft.bundle ? 'Enter bundles like 2, or rupees like 1,00,000' : 'Enter an amount like 480 or 1,250.50');
         input.focus();
         return false;
       }
+      // For bundles, a number below 1,000 is a count of bundles.
+      if (state.draft.bundle && paise < 100_000) paise = bundlesToPaise(paise / 100);
       state.draft.amountPaise = paise;
       state.draft.amountManual = true;
     }
@@ -1927,7 +2099,8 @@
   $('#pill-description').addEventListener('click', () => {
     editingChip = 'description';
     const input = $('#draft-description');
-    input.value = state.draft.descriptionManual ? state.draft.description : (state.draft.resolved.fields.description || '');
+    const d0 = state.draft;
+    input.value = d0.descriptionManual ? (d0.description || '') : ((d0.bundle ? d0.bundle.fields.note : d0.resolved.fields.description) || '');
     drawPill();
     input.focus();
     input.select();
@@ -1946,6 +2119,12 @@
   $('#draft-description').addEventListener('blur', () => { if (editingChip === 'description') commitDraftDescription(); });
 
   $('#pill-category').addEventListener('click', () => {
+    if (state.draft.bundle) {
+      state.draft.notBundle = true;
+      setStatus('Saving this as an expense instead.');
+      updateDraft();
+      return;
+    }
     const tray = $('#draft-tray');
     tray.hidden = !tray.hidden;
     $('#pill-category').setAttribute('aria-expanded', String(!tray.hidden));
@@ -1975,8 +2154,9 @@
   $('#pill-date').addEventListener('click', () => {
     const input = $('#draft-date');
     input.min = LIMITS.MIN_DATE;
-    input.max = addDays(istToday(), LIMITS.FUTURE_DAYS);
-    input.value = state.draft.resolved.fields.expense_date || istToday();
+    const b = state.draft.bundle;
+    input.max = b ? istToday() : addDays(istToday(), LIMITS.FUTURE_DAYS);
+    input.value = (b ? b.fields.withdrawn_on : state.draft.resolved.fields.expense_date) || istToday();
     try {
       if (input.showPicker) { input.showPicker(); return; }
     } catch { /* fall through */ }
@@ -2041,6 +2221,7 @@
       quickText.focus();
       return;
     }
+    if (d.bundle) { await saveBundleDraft(); return; }
     let r = d.resolved;
     if (!r.ok && r.code === 'amount_needs_confirmation') {
       const ok = await confirmDialog(`Save ${formatMoney(r.fields.amount_paise)}?`, 'That is more than ₹1,00,000. Check the amount before saving.');
@@ -2093,6 +2274,45 @@
       showToast('Saved on this phone. It will sync when you are back online.');
     } else {
       showToast(outcome.error.message);
+    }
+  }
+
+  let bundleSaving = false;
+  /** Bundles are saved straight to the server. If that fails, the note stays in the box. */
+  async function saveBundleDraft() {
+    if (bundleSaving) return;
+    const d = state.draft;
+    const b = d.bundle;
+    if (!b.ok) { setDraftError(b.message); return; }
+    const user = d.spentBy || state.profile || 'Husband';
+    const payload = {
+      client_id: d.clientId,
+      user_name: user,
+      text: d.text.trim().slice(0, LIMITS.TEXT_MAX),
+      amount_paise: b.fields.amount_paise,
+      withdrawn_on: b.fields.withdrawn_on,
+      note: b.fields.note,
+      today: istToday(),
+    };
+    bundleSaving = true;
+    $('#add-btn').disabled = true;
+    try {
+      const { data } = await api('/bundles', { method: 'POST', body: payload });
+      const row = data.bundle;
+      if (state.draft === d) { resetDraft(); setStatus(''); }
+      upsertBundle(row);
+      const where = state.ui.tab === 'bundles' ? '' : ' to Bundles';
+      showToast(`Added ${formatBundles(row.bundles)} · ${formatMoney(row.amount_paise)}${where}`, {
+        action: 'Undo',
+        onAction: () => deleteBundle(row, { undoable: false }),
+      });
+    } catch (err) {
+      setDraftError(err.retriable
+        ? `Couldn't save the bundles: ${err.message} Your note is still here. Tap send again when you're online.`
+        : err.message);
+    } finally {
+      bundleSaving = false;
+      $('#add-btn').disabled = false;
     }
   }
 
@@ -2291,14 +2511,14 @@
     const d = state.draft;
     const { message, keyboardMode } = finishMessage({
       reason: e.reason, heard: e.heard, error: e.error, isIOS, isStandalone,
-      autoAdd: state.settings.autoAdd, resolved: d.resolved, amountManual: d.amountManual,
+      autoAdd: state.settings.autoAdd, resolved: activeResolved(), amountManual: d.amountManual,
     });
     if (keyboardMode) state.ui.micMode = 'keyboard';
     setStatus(message);
     if (saveAfterVoice) {
       saveAfterVoice = false;
       saveDraft();
-    } else if (shouldAutoAdd({ autoAdd: state.settings.autoAdd, reason: e.reason, heard: e.heard, resolved: d.resolved, amountManual: d.amountManual })) {
+    } else if (shouldAutoAdd({ autoAdd: state.settings.autoAdd, reason: e.reason, heard: e.heard, resolved: activeResolved(), amountManual: d.amountManual })) {
       saveDraft();
     }
   }
@@ -2506,7 +2726,7 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    for (const sel of ['#goal-sheet', '#income-sheet', '#export-sheet', '#menu', '#sheet']) {
+    for (const sel of ['#bundle-sheet', '#goal-sheet', '#income-sheet', '#export-sheet', '#menu', '#sheet']) {
       if (!$(sel).hidden) { closeDialog(sel); return; }
     }
     if (state.ui.trayId !== null) { state.ui.trayId = null; render(); }
@@ -2838,15 +3058,23 @@
     });
     $('#spending-view').hidden = tab !== 'spending';
     $('#analytics-view').hidden = tab !== 'analytics';
-    $('#composer').hidden = tab !== 'spending';
+    $('#bundles-view').hidden = tab !== 'bundles';
+    $('#composer').hidden = tab === 'analytics';
+    const bundles = tab === 'bundles';
+    quickText.placeholder = bundles ? '2 bundles yesterday' : 'Swiggy dinner 480';
+    $('#quick-text-label').textContent = bundles ? 'How many bundles did you take out?' : 'What did you spend on?';
+    $('#add-btn').setAttribute('aria-label', bundles ? 'Add bundles' : 'Add expense');
   }
 
   function setTab(tab) {
     state.ui.tab = tab;
-    try { history.replaceState(null, '', tab === 'analytics' ? '#analytics' : `${location.pathname}${location.search}`); } catch { /* keep going */ }
+    try { history.replaceState(null, '', tab === 'spending' ? `${location.pathname}${location.search}` : `#${tab}`); } catch { /* keep going */ }
     drawTab();
+    updateDraft();
     $('#scroll').scrollTop = 0;
-    if (tab === 'analytics') {
+    if (tab === 'bundles') {
+      loadBundles();
+    } else if (tab === 'analytics') {
       loadAnalytics();
       requestAnimationFrame(() => ['anTrend', 'anCats', 'anWeek'].forEach((k) => { if (state.charts[k]) state.charts[k].resize(); }));
     } else {
@@ -3567,7 +3795,9 @@
   }));
   $('#app-tabs').addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const next = state.ui.tab === 'spending' ? 'analytics' : 'spending';
+    const tabs = ['spending', 'analytics', 'bundles'];
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1;
+    const next = tabs[(tabs.indexOf(state.ui.tab) + step) % tabs.length];
     setTab(next);
     $(`.app-tab[data-tab="${next}"]`).focus();
   });
@@ -3580,6 +3810,214 @@
     try { if (event.target.showPicker) event.target.showPicker(); } catch { /* the native control opens itself */ }
   });
   $('#an-retry').addEventListener('click', loadAnalytics);
+
+  // ------------------------------------------------------------------
+  // Bundles tab: cash taken out in ₹50,000 bundles, apart from spending
+  // ------------------------------------------------------------------
+  async function loadBundles() {
+    const bn = state.bundles;
+    const seq = ++bn.seq;
+    if (bn.status !== 'ready') bn.status = 'loading';
+    drawBundles();
+    try {
+      const { data } = await api('/bundles', { timeoutMs: 12000 });
+      if (seq !== bn.seq) return;
+      bn.rows = data.bundles;
+      bn.status = 'ready';
+      bn.error = null;
+      bn.fetchedAt = Date.now();
+    } catch (err) {
+      if (seq !== bn.seq) return;
+      if (bn.status !== 'ready') { bn.status = 'error'; bn.error = err.message; }
+    }
+    drawBundles();
+  }
+
+  function upsertBundle(row) {
+    const bn = state.bundles;
+    bn.rows = [row, ...bn.rows.filter((r) => r.id !== row.id)]
+      .sort((a, b) => (a.withdrawn_on === b.withdrawn_on ? b.id - a.id : (a.withdrawn_on < b.withdrawn_on ? 1 : -1)));
+    bn.seq += 1; // a load already in flight must not bring back the old list
+    if (bn.status !== 'ready' && bn.status !== 'loading') bn.status = 'ready';
+    drawBundles();
+  }
+
+  const bundleLine = (paise) => (paise ? `${formatBundles(paiseToBundles(paise))}` : '0 bundles');
+
+  function drawBundles() {
+    const bn = state.bundles;
+    $('#bn-loading').hidden = bn.status !== 'loading' && bn.status !== 'idle';
+    $('#bn-error').hidden = bn.status !== 'error';
+    $('#bn-error-text').textContent = bn.error || '';
+    $('#bn-body').hidden = bn.status !== 'ready';
+    if (bn.status !== 'ready') return;
+
+    const today = istToday();
+    const month = today.slice(0, 7);
+    const lastMonth = addMonths(`${month}-01`, -1).slice(0, 7);
+    const year = today.slice(0, 4);
+    const sum = summarizeBundles(bn.rows);
+    const monthRows = bn.rows.filter((r) => r.withdrawn_on.startsWith(month));
+    const monthSum = summarizeBundles(monthRows);
+    const yearPaise = bn.rows.filter((r) => r.withdrawn_on.startsWith(year)).reduce((t, r) => t + r.amount_paise, 0);
+
+    $('#bn-month-value').textContent = bundleLine(monthSum.amount_paise);
+    const people = USERS.filter((u) => monthSum.by_user[u]).map((u) => `${u} ${formatBundles(paiseToBundles(monthSum.by_user[u]))}`);
+    $('#bn-month-sub').textContent = monthSum.count
+      ? `${formatMoney(monthSum.amount_paise)}${people.length > 1 ? ` · ${people.join(' · ')}` : (people.length ? ` · ${USERS.find((u) => monthSum.by_user[u])}` : '')}`
+      : 'Nothing taken out yet this month';
+    $('#bn-last').textContent = bundleLine(sum.by_month[lastMonth] || 0);
+    $('#bn-year-label').textContent = year;
+    $('#bn-year').textContent = bundleLine(yearPaise);
+    $('#bn-all').textContent = bundleLine(sum.amount_paise);
+    $('#bn-all').title = formatMoney(sum.amount_paise);
+
+    $('#bn-empty').hidden = bn.rows.length > 0;
+    const groups = [];
+    for (const r of bn.rows) {
+      const m = r.withdrawn_on.slice(0, 7);
+      if (!groups.length || groups[groups.length - 1].month !== m) groups.push({ month: m, rows: [] });
+      groups[groups.length - 1].rows.push(r);
+    }
+    $('#bn-list').innerHTML = groups.map((g) => {
+      const total = sum.by_month[g.month] || 0;
+      return `<div class="pt-2">
+        <div class="flex items-baseline justify-between gap-2 text-xs font-semibold text-ink-3 tabular">
+          <span>${escapeHtml(formatDate(`${g.month}-01`, 'month'))}</span>
+          <span>${escapeHtml(bundleLine(total))} · ${formatMoney(total)}</span>
+        </div>
+        <ul class="divide-y divide-line">${g.rows.map((r) => `<li>
+          <button type="button" data-bundle-id="${r.id}" class="w-full min-h-14 py-2 flex items-center gap-3 text-left">
+            ${personDisc(r.user_name)}
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[15px] font-medium">${escapeHtml(formatBundles(r.bundles))}${r.note ? ` · ${escapeHtml(r.note)}` : ''}</span>
+              <span class="block truncate text-xs text-ink-3 tabular">${escapeHtml(formatDate(r.withdrawn_on, 'day'))} · ${escapeHtml(r.user_name)}</span>
+            </span>
+            <span class="shrink-0 tabular text-[15px] font-semibold">${formatMoney(r.amount_paise)}</span>
+          </button></li>`).join('')}</ul>
+      </div>`;
+    }).join('');
+  }
+
+  // Edit sheet
+  const bundleForm = { row: null, user: null };
+
+  function bundleError(message) {
+    $('#bundle-error').textContent = message || '';
+    $('#bundle-error').hidden = !message;
+  }
+  function drawBundleForm() {
+    $$('.bundle-user').forEach((b) => {
+      const on = b.dataset.bundleUser === bundleForm.user;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const date = $('#bundle-date').value;
+    $('#bundle-date-label').textContent = date ? formatDate(date, 'ddmmyyyy') : 'Pick a date';
+  }
+  function fillBundleForm(row) {
+    $('#bundle-count').value = String(row.bundles);
+    $('#bundle-amount').value = plainRupees(row.amount_paise);
+    $('#bundle-date').value = row.withdrawn_on;
+    $('#bundle-date').min = LIMITS.MIN_DATE;
+    $('#bundle-date').max = istToday();
+    $('#bundle-note').value = row.note || '';
+    $('#bundle-subtitle').textContent = row.raw_text ? `"${row.raw_text}"` : '';
+    bundleForm.user = row.user_name;
+  }
+  function openBundleSheet(row) {
+    bundleForm.row = row;
+    fillBundleForm(row);
+    bundleError('');
+    drawBundleForm();
+    openDialog('#bundle-sheet');
+  }
+
+  $('#bn-list').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-bundle-id]');
+    const row = btn ? state.bundles.rows.find((r) => r.id === Number(btn.dataset.bundleId)) : null;
+    if (row) openBundleSheet(row);
+  });
+  $('#bn-retry').addEventListener('click', loadBundles);
+  $$('.bundle-user').forEach((b) => b.addEventListener('click', () => { bundleForm.user = b.dataset.bundleUser; drawBundleForm(); }));
+  $('#bundle-count').addEventListener('input', () => {
+    const n = Number($('#bundle-count').value.replace(/,/g, ''));
+    if (Number.isFinite(n) && n > 0) $('#bundle-amount').value = plainRupees(bundlesToPaise(n));
+  });
+  $('#bundle-amount').addEventListener('input', () => {
+    const paise = parseAmountInput($('#bundle-amount').value);
+    if (paise) $('#bundle-count').value = String(paiseToBundles(paise));
+  });
+  $('#bundle-date').addEventListener('change', drawBundleForm);
+  $('#bundle-date').addEventListener('click', (event) => {
+    try { if (event.target.showPicker) event.target.showPicker(); } catch { /* the native control opens itself */ }
+  });
+
+  $('#bundle-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const row = bundleForm.row;
+    if (!row) return;
+    const paise = parseAmountInput($('#bundle-amount').value);
+    if (!paise) { bundleError('Enter the bundles, like 2, or the amount, like 1,00,000.'); return; }
+    const date = $('#bundle-date').value;
+    if (!date || date > istToday()) { bundleError('Pick a date up to today.'); return; }
+    const body = { expected_version: row.version };
+    if (paise !== row.amount_paise) body.amount_paise = paise;
+    if (date !== row.withdrawn_on) body.withdrawn_on = date;
+    const note = $('#bundle-note').value.trim();
+    if (note !== (row.note || '')) body.note = note;
+    if (bundleForm.user !== row.user_name) body.user_name = bundleForm.user;
+    if (Object.keys(body).length === 1) { closeDialog('#bundle-sheet'); return; }
+    $('#bundle-save').disabled = true;
+    try {
+      const { data } = await api(`/bundles/${row.id}`, { method: 'PATCH', body });
+      upsertBundle(data.bundle);
+      closeDialog('#bundle-sheet');
+      showToast('Saved');
+    } catch (err) {
+      if (err.code === 'version_conflict' && err.data && err.data.bundle) {
+        bundleForm.row = err.data.bundle;
+        upsertBundle(err.data.bundle);
+        fillBundleForm(err.data.bundle);
+        drawBundleForm();
+      }
+      if (err.status === 404) { closeDialog('#bundle-sheet'); loadBundles(); showToast('That record was deleted on the other phone.'); return; }
+      bundleError(err.message);
+    } finally {
+      $('#bundle-save').disabled = false;
+    }
+  });
+
+  async function deleteBundle(row, { undoable = true } = {}) {
+    const bn = state.bundles;
+    bn.rows = bn.rows.filter((r) => r.id !== row.id);
+    bn.seq += 1;
+    drawBundles();
+    try {
+      await api(`/bundles/${row.id}`, { method: 'DELETE' });
+      if (undoable) {
+        showToast(`Deleted ${formatBundles(row.bundles)}`, {
+          action: 'Undo',
+          onAction: async () => {
+            try {
+              const { data } = await api(`/bundles/${row.id}/restore`, { method: 'POST' });
+              upsertBundle(data.bundle);
+            } catch (err) { showToast(`Couldn't undo: ${err.message}`); }
+          },
+        });
+      }
+    } catch (err) {
+      if (err.status === 404) return;
+      upsertBundle(row);
+      showToast(`Couldn't delete: ${err.message}`);
+    }
+  }
+  $('#bundle-delete').addEventListener('click', () => {
+    const row = bundleForm.row;
+    if (!row) return;
+    closeDialog('#bundle-sheet');
+    deleteBundle(row);
+  });
 
   // ------------------------------------------------------------------
   // Layout: only #scroll scrolls; the composer stays above the keyboard
@@ -3612,6 +4050,7 @@
     flushOutbox();
     if (Date.now() - state.data.fetchedAt > 15000) loadReport();
     if (state.ui.tab === 'analytics' && Date.now() - state.analytics.fetchedAt > 15000) loadAnalytics();
+    if (state.ui.tab === 'bundles' && Date.now() - state.bundles.fetchedAt > 15000) loadBundles();
     if (draftIsEmpty()) updateDraft();
   });
   window.addEventListener('online', () => {
@@ -3619,12 +4058,17 @@
     flushOutbox();
     loadReport();
     if (state.ui.tab === 'analytics') loadAnalytics();
+    if (state.ui.tab === 'bundles') loadBundles();
   });
   window.addEventListener('offline', () => showBanner('You are offline. New expenses stay on this phone and sync when you are back online.'));
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (state.ui.tab === 'analytics') {
       if ($('#income-sheet').hidden && $('#goal-sheet').hidden) loadAnalytics();
+      return;
+    }
+    if (state.ui.tab === 'bundles') {
+      if ($('#bundle-sheet').hidden) loadBundles();
       return;
     }
     if (state.ui.sheetId !== null || state.ui.trayId !== null) return;
@@ -3657,6 +4101,7 @@
   updateDraft();
   loadReport();
   if (state.ui.tab === 'analytics') loadAnalytics();
+  if (state.ui.tab === 'bundles') loadBundles();
   flushOutbox();
 
   if ('serviceWorker' in navigator) {

@@ -4,6 +4,7 @@
 import schemaSql from '../schema.sql';
 import syncFieldsSql from '../migrations/0002_sync_fields.sql';
 import incomeSql from '../migrations/0003_income.sql';
+import bundlesSql from '../migrations/0004_cash_bundles.sql';
 
 /** Statements of a .sql file: comment lines dropped, split on semicolons. */
 export function schemaStatements(sql) {
@@ -20,8 +21,9 @@ export const MIGRATIONS = [
   { version: 1, statements: schemaStatements(schemaSql) },
   { version: 2, statements: schemaStatements(syncFieldsSql) },
   { version: 3, statements: schemaStatements(incomeSql) },
+  { version: 4, statements: schemaStatements(bundlesSql) },
 ];
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS schema_migrations (
   version    INTEGER PRIMARY KEY,

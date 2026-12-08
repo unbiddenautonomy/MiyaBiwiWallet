@@ -16,12 +16,18 @@
 //   DELETE /api/incomes/:id               soft delete
 //   GET    /api/settings, PUT /api/settings   the monthly savings goal
 //   GET    /api/analytics?month=YYYY-MM   savings, projection, trends and insights for a month
+//   GET    /api/bundles                   every live cash-bundle record, newest first
+//   POST   /api/bundles                   "took out 2 bundles yesterday"; idempotent on client_id
+//   PATCH  /api/bundles/:id               edit, with expected_version
+//   DELETE /api/bundles/:id               soft delete
+//   POST   /api/bundles/:id/restore       undo a delete
 //
 // Every error body is { error, code, field? }. The page, the Worker and the tests share the
 // modules in public/shared/, so a preview and a saved row cannot disagree.
 
 import { CATEGORIES, LIMITS, USERS } from '../public/shared/constants.js';
 import { ANALYTICS, analyze, incomeCounts } from '../public/shared/analytics.js';
+import { BUNDLE_ERRORS, isAllowedBundleDate, paiseToBundles, resolveBundle } from '../public/shared/bundles.js';
 import { addDays, addMonths, diffDays, istToday, isValidDate, rangeFor } from '../public/shared/dates.js';
 import { parseAmountInput, toPaise } from '../public/shared/money.js';
 import { normalizeCategory, parseExpenseText } from '../public/shared/parser.js';
@@ -688,6 +694,152 @@ async function analytics(request, env, url) {
 }
 
 // ---------------------------------------------------------------------------
+// Cash bundles: money taken out in ₹50,000 bundles, kept apart from expenses
+// ---------------------------------------------------------------------------
+
+const BUNDLE_COLUMNS = `id, client_id, user_name, amount_paise, withdrawn_on, note, raw_text, version,
+                        created_at, updated_at, deleted_at`;
+const bundleNotFound = () => fail(404, 'not_found', 'That bundle record no longer exists.');
+
+function bundleToApi(row) {
+  return {
+    id: row.id,
+    client_id: row.client_id ?? null,
+    user_name: row.user_name,
+    amount_paise: row.amount_paise,
+    bundles: paiseToBundles(row.amount_paise),
+    withdrawn_on: row.withdrawn_on,
+    note: row.note,
+    raw_text: row.raw_text ?? null,
+    version: row.version,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+const bundleFail = (code) => fail(400, code, BUNDLE_ERRORS[code].message, BUNDLE_ERRORS[code].field);
+
+function parseBundleCount(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw fail(400, 'invalid_bundles', 'bundles must be a number above 0.', 'bundles');
+  }
+  if (value * 5_000_000 > LIMITS.AMOUNT_MAX_PAISE) throw sizeError();
+  return value;
+}
+
+function parseBundleNoteField(value) {
+  if (value === null) return '';
+  if (typeof value !== 'string') throw fail(400, 'invalid_note', 'note must be a string.', 'note');
+  return value;
+}
+
+async function listBundles(request, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE deleted_at IS NULL
+      ORDER BY withdrawn_on DESC, id DESC LIMIT 5000`,
+  ).all();
+  return json(request, env, { bundles: results.map(bundleToApi) });
+}
+
+async function createBundle(request, env) {
+  const body = await readJson(request);
+  const user = parseUser(presentOnCreate(body, 'user_name') ? body.user_name : undefined);
+  const clientId = presentOnCreate(body, 'client_id') ? parseClientId(body.client_id) : null;
+  if (has(body, 'text') && body.text !== null && typeof body.text !== 'string') {
+    throw fail(400, 'invalid_text', 'text must be a string.', 'text');
+  }
+  const input = { text: body.text || '', today: pickToday(body.today) };
+  if (presentOnCreate(body, 'amount_paise')) input.amount_paise = parseIncomeAmount(body.amount_paise);
+  else if (presentOnCreate(body, 'bundles')) input.bundles = parseBundleCount(body.bundles);
+  if (presentOnCreate(body, 'withdrawn_on')) {
+    if (typeof body.withdrawn_on !== 'string') throw bundleFail('invalid_date');
+    input.withdrawn_on = body.withdrawn_on;
+  }
+  if (has(body, 'note')) input.note = parseBundleNoteField(body.note);
+  const r = resolveBundle(input);
+  if (!r.ok) throw fail(400, r.code, r.message, r.field);
+  // A date can never be after the real IST today, whatever the phone says.
+  if (r.fields.withdrawn_on > istToday()) throw bundleFail('invalid_date');
+  const f = r.fields;
+  const [inserted, selected] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO cash_bundles (client_id, user_name, amount_paise, withdrawn_on, note, raw_text)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT DO NOTHING
+       RETURNING ${BUNDLE_COLUMNS}`,
+    ).bind(clientId, user, f.amount_paise, f.withdrawn_on, f.note, f.raw_text),
+    env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE client_id = ?1`).bind(clientId),
+  ]);
+  if (inserted.results.length) return json(request, env, { bundle: bundleToApi(inserted.results[0]) }, 201);
+  return json(request, env, { bundle: bundleToApi(selected.results[0]), duplicate: true }, 200);
+}
+
+async function updateBundle(request, env, id) {
+  const body = await readJson(request);
+  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+  if (!current) throw bundleNotFound();
+  if (has(body, 'expected_version')) {
+    if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 1) {
+      throw fail(400, 'invalid_version', 'expected_version must be a whole number of 1 or more.', 'expected_version');
+    }
+    if (body.expected_version !== current.version) {
+      throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.', undefined, { bundle: bundleToApi(current) });
+    }
+  }
+  const next = {};
+  if (has(body, 'amount_paise')) next.amount_paise = parseIncomeAmount(body.amount_paise);
+  else if (has(body, 'bundles')) next.amount_paise = Math.round(parseBundleCount(body.bundles) * 50_000) * 100;
+  if (has(body, 'withdrawn_on')) {
+    if (!isAllowedBundleDate(body.withdrawn_on, istToday())) throw bundleFail('invalid_date');
+    next.withdrawn_on = body.withdrawn_on;
+  }
+  if (has(body, 'note')) {
+    next.note = parseBundleNoteField(body.note).normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, LIMITS.DESCRIPTION_MAX);
+  }
+  if (has(body, 'user_name')) next.user_name = parseUser(body.user_name);
+  const keys = Object.keys(next);
+  if (!keys.length) throw fail(400, 'nothing_to_update', 'Send at least one field to change.');
+  const sets = keys.map((k, i) => `${k} = ?${i + 3}`).join(', ');
+  const row = await env.DB.prepare(
+    `UPDATE cash_bundles
+        SET ${sets}, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ?1 AND version = ?2 AND deleted_at IS NULL
+      RETURNING ${BUNDLE_COLUMNS}`,
+  ).bind(id, current.version, ...keys.map((k) => next[k])).first();
+  if (!row) {
+    const now = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+    if (!now) throw bundleNotFound();
+    throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.', undefined, { bundle: bundleToApi(now) });
+  }
+  return json(request, env, { bundle: bundleToApi(row) });
+}
+
+async function deleteBundle(request, env, id) {
+  const row = await env.DB.prepare(
+    `UPDATE cash_bundles
+        SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ?1 AND deleted_at IS NULL
+      RETURNING id`,
+  ).bind(id).first();
+  if (!row) throw bundleNotFound();
+  return json(request, env, { deleted: true, id });
+}
+
+async function restoreBundle(request, env, id) {
+  const row = await env.DB.prepare(
+    `UPDATE cash_bundles
+        SET deleted_at = NULL, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ?1 AND deleted_at IS NOT NULL
+      RETURNING ${BUNDLE_COLUMNS}`,
+  ).bind(id).first();
+  if (row) return json(request, env, { bundle: bundleToApi(row) });
+  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1`).bind(id).first();
+  if (!current) throw bundleNotFound();
+  return json(request, env, { bundle: bundleToApi(current) });
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -730,6 +882,23 @@ async function route(request, env, schema) {
     const id = parseId(income[1]);
     if (method === 'PATCH') return updateIncome(request, env, id);
     if (method === 'DELETE') return deleteIncome(request, env, id);
+    throw methodNotAllowed();
+  }
+  if (path === '/api/bundles') {
+    if (method === 'GET') return listBundles(request, env);
+    if (method === 'POST') return createBundle(request, env);
+    throw methodNotAllowed();
+  }
+  const bundleRestore = path.match(/^\/api\/bundles\/([^/]+)\/restore$/);
+  if (bundleRestore) {
+    if (method !== 'POST') throw methodNotAllowed();
+    return restoreBundle(request, env, parseId(bundleRestore[1]));
+  }
+  const bundle = path.match(/^\/api\/bundles\/([^/]+)$/);
+  if (bundle) {
+    const id = parseId(bundle[1]);
+    if (method === 'PATCH') return updateBundle(request, env, id);
+    if (method === 'DELETE') return deleteBundle(request, env, id);
     throw methodNotAllowed();
   }
   if (path === '/api/settings') {

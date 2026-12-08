@@ -421,7 +421,7 @@ test('DELETE is soft and restore brings the row back', async () => {
   await expectError(call('GET', `/api/expenses/${id}/restore`), 405, 'method_not_allowed');
 
   const health = await call('GET', '/api/health');
-  assert.equal(health.data.schema_version, 3);
+  assert.equal(health.data.schema_version, 4);
 });
 
 test('GET /api/report returns the period, its totals and the period before', async () => {
@@ -494,17 +494,17 @@ test('migrations upgrade a database from before this release, once', async () =>
     await db.prepare(`INSERT INTO expenses (user_name, description, amount_paise, category, expense_date)
                       VALUES ('Wife', 'Old row', 12000, 'Other', '2026-01-02')`).run();
     const h1 = await health(first);
-    assert.equal(h1.schema_version, 3);
+    assert.equal(h1.schema_version, 4);
     assert.equal(h1.expenses, 1);
     const versions = await db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
-    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3]);
+    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3, 4]);
     const old = await db.prepare('SELECT version, client_id, deleted_at FROM expenses').first();
     assert.deepEqual(old, { version: 1, client_id: null, deleted_at: null });
     await first.dispose();
 
     const second = new Miniflare(options);
     const h2 = await health(second);
-    assert.equal(h2.schema_version, 3);
+    assert.equal(h2.schema_version, 4);
     assert.equal(h2.expenses, 1);
     const db2 = await second.getD1Database('DB');
     const after = await db2.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
@@ -594,4 +594,64 @@ test('savings goal setting and the analytics report', async () => {
   await expectError(call('GET', '/api/analytics?month=2099-01'), 400, 'invalid_month');
   await expectError(call('GET', '/api/analytics?month=May'), 400, 'invalid_month');
   await expectError(call('POST', '/api/analytics'), 405, 'method_not_allowed');
+});
+
+test('cash bundles: create from a note, list, edit, delete and undo', async () => {
+  const today = istToday();
+  const yesterday = addDays(today, -1);
+  const clientId = '7a1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4c';
+  const created = await call('POST', '/api/bundles', { client_id: clientId, user_name: 'husband', text: 'took out 2 bundles yesterday from locker', today });
+  assert.equal(created.status, 201);
+  const b = created.data.bundle;
+  assert.deepEqual(
+    [b.user_name, b.amount_paise, b.bundles, b.withdrawn_on, b.note, b.raw_text],
+    ['Husband', 10_000_000, 2, yesterday, 'Locker', 'took out 2 bundles yesterday from locker'],
+  );
+  const again = await call('POST', '/api/bundles', { client_id: clientId, user_name: 'Husband', text: '9 bundles', today });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.duplicate, true);
+  assert.equal(again.data.bundle.id, b.id);
+
+  const lakh = await call('POST', '/api/bundles', { user_name: 'Wife', text: 'one lakh fifty thousand', today });
+  assert.equal(lakh.data.bundle.bundles, 3);
+  const explicit = await call('POST', '/api/bundles', { user_name: 'Wife', bundles: 1, withdrawn_on: '2026-01-15', note: 'Gold' });
+  assert.deepEqual([explicit.data.bundle.amount_paise, explicit.data.bundle.withdrawn_on, explicit.data.bundle.note], [5_000_000, '2026-01-15', 'Gold']);
+
+  await expectError(call('POST', '/api/bundles', { user_name: 'Wife', text: 'from the locker' }), 400, 'bundle_amount_missing');
+  await expectError(call('POST', '/api/bundles', { user_name: 'Wife', bundles: 1, withdrawn_on: addDays(today, 1) }), 400, 'invalid_date');
+  await expectError(call('POST', '/api/bundles', { user_name: 'Wife', bundles: '2' }), 400, 'invalid_bundles');
+  await expectError(call('POST', '/api/bundles', { user_name: 'Wife', bundles: 5000 }), 400, 'amount_too_large');
+  await expectError(call('POST', '/api/bundles', { user_name: 'Nobody', bundles: 1 }), 400, 'invalid_user');
+  await expectError(call('POST', '/api/bundles', { user_name: 'Wife', bundles: 1, note: 5 }), 400, 'invalid_note');
+
+  // Bundles never show up among expenses.
+  const report = await call('GET', `/api/expenses?start=${yesterday}&end=${today}`);
+  assert.equal(report.data.expenses.some((e) => /bundle|lakh/i.test(e.raw_text || '')), false);
+
+  const list = await call('GET', '/api/bundles');
+  assert.equal(list.status, 200);
+  assert.equal(list.data.bundles.length, 3);
+  assert.equal(list.data.bundles[list.data.bundles.length - 1].withdrawn_on, '2026-01-15');
+
+  const edited = await call('PATCH', `/api/bundles/${b.id}`, { bundles: 2.5, note: ' Diwali ', user_name: 'Wife', expected_version: 1 });
+  assert.equal(edited.status, 200);
+  assert.deepEqual([edited.data.bundle.amount_paise, edited.data.bundle.note, edited.data.bundle.user_name, edited.data.bundle.version], [12_500_000, 'Diwali', 'Wife', 2]);
+  const stale = await expectError(call('PATCH', `/api/bundles/${b.id}`, { bundles: 1, expected_version: 1 }), 409, 'version_conflict');
+  assert.equal(stale.data.bundle.version, 2);
+  await expectError(call('PATCH', `/api/bundles/${b.id}`, {}), 400, 'nothing_to_update');
+  await expectError(call('PATCH', `/api/bundles/${b.id}`, { withdrawn_on: addDays(today, 1) }), 400, 'invalid_date');
+  const moved = await call('PATCH', `/api/bundles/${b.id}`, { amount_paise: 15_000_000, withdrawn_on: '2026-02-01' });
+  assert.deepEqual([moved.data.bundle.bundles, moved.data.bundle.withdrawn_on], [3, '2026-02-01']);
+
+  assert.equal((await call('DELETE', `/api/bundles/${b.id}`)).status, 200);
+  await expectError(call('DELETE', `/api/bundles/${b.id}`), 404, 'not_found');
+  await expectError(call('PATCH', `/api/bundles/${b.id}`, { bundles: 1 }), 404, 'not_found');
+  assert.equal((await call('GET', '/api/bundles')).data.bundles.length, 2);
+  const restored = await call('POST', `/api/bundles/${b.id}/restore`);
+  assert.equal(restored.status, 200);
+  assert.equal(restored.data.bundle.id, b.id);
+  assert.equal((await call('GET', '/api/bundles')).data.bundles.length, 3);
+  await expectError(call('POST', '/api/bundles/99999/restore'), 404, 'not_found');
+  await expectError(call('PUT', '/api/bundles'), 405, 'method_not_allowed');
+  await expectError(call('GET', '/api/bundles/1/restore'), 405, 'method_not_allowed');
 });
