@@ -14,7 +14,7 @@ const VENDOR = [
   '/vendor/figtree-latin-wght-5.3.1.woff2', '/vendor/figtree-latin-ext-wght-5.3.1.woff2',
   '/vendor/bricolage-grotesque-latin-wght-5.3.1.woff2', '/vendor/bricolage-grotesque-latin-ext-wght-5.3.1.woff2',
 ];
-const SHELL = ['/', '/manifest.json', '/icons/favicon-32.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/avatar-husband.png', '/icons/avatar-wife.png', ...VENDOR, ...SHARED];
+const SHELL = ['/', '/manifest.json', '/icons/favicon-32.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/avatar-husband.svg', '/icons/avatar-wife.svg', ...VENDOR, ...SHARED];
 const NETWORK_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (event) => {
