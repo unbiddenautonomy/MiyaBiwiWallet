@@ -3,7 +3,7 @@
 //   /vendor/*  cache first: the file names carry the library version and never change
 //   the rest   network first with a 3 s timeout, falling back to the cache, so a deploy can
 //              never pair a new page with an old shared module
-const VERSION = 'mbw-v7';
+const VERSION = 'mbw-v8';
 const SHARED = [
   '/shared/analytics.js', '/shared/bundles.js', '/shared/constants.js', '/shared/csv.js', '/shared/dates.js', '/shared/keywords-india.js', '/shared/money.js',
   '/shared/parser.js', '/shared/resolve.js', '/shared/summary.js', '/shared/voice-commands.js',
