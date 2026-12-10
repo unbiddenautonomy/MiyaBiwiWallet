@@ -785,8 +785,8 @@
       <h2 class="font-display text-2xl font-semibold">Whose phone is this?</h2>
       <p class="text-sm text-ink-2">New expenses will be logged for this person by default. You can change it any time from the top bar.</p>
       <div class="grid grid-cols-2 gap-3">
-        <button type="button" data-welcome="Husband" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-10 rounded-full flex items-center justify-center text-lg font-bold text-white" style="background: var(--husband)" aria-hidden="true">H</span>Husband</button>
-        <button type="button" data-welcome="Wife" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-10 rounded-full flex items-center justify-center text-lg font-bold text-white" style="background: var(--wife)" aria-hidden="true">W</span>Wife</button>
+        <button type="button" data-welcome="Husband" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-12 rounded-full" style="background: var(--husband); padding: 2px" aria-hidden="true"><img src="/icons/avatar-husband.png" alt="" draggable="false" class="block size-full rounded-full"></span>Husband</button>
+        <button type="button" data-welcome="Wife" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-12 rounded-full" style="background: var(--wife); padding: 2px" aria-hidden="true"><img src="/icons/avatar-wife.png" alt="" draggable="false" class="block size-full rounded-full"></span>Wife</button>
       </div>
     </div>
   </div>
@@ -839,9 +839,12 @@
   const plainRupees = (paise) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
   const shortCat = (c) => (CATEGORY_META[c] ? CATEGORY_META[c].short : c);
   const catEmoji = (c) => (CATEGORY_META[c] ? CATEGORY_META[c].emoji : '📦');
+  // The king (Husband) or queen (Wife) from the app icon, in a ring of the person's colour.
+  const avatarImg = (name) => `<img src="${USER_META[name].avatar}" alt="" draggable="false" class="block size-full rounded-full">`;
   const personDisc = (name, size = 'size-8 text-xl') => {
-    const meta = USER_META[name] || { initial: '?', color: '#94a3b8', ink: '#ffffff' };
-    return `<span role="img" aria-label="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full flex items-center justify-center font-bold" style="background:${meta.color};color:${meta.ink}">${meta.initial}</span>`;
+    const meta = USER_META[name];
+    if (!meta) return `<span role="img" aria-label="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full flex items-center justify-center font-bold" style="background:#94a3b8;color:#ffffff">?</span>`;
+    return `<span role="img" aria-label="${escapeHtml(name)}" class="person-disc ${size} shrink-0 rounded-full" style="background:${meta.color};padding:2px">${avatarImg(name)}</span>`;
   };
   const roundRupee = (p) => Math.round(p / 100) * 100;
 
@@ -2740,9 +2743,9 @@
     const p = state.profile;
     const disc = $('#profile-disc');
     if (p) {
-      disc.textContent = USER_META[p].initial;
+      disc.innerHTML = avatarImg(p);
       disc.style.background = USER_META[p].color;
-      disc.style.color = USER_META[p].ink;
+      disc.style.padding = '2px';
       disc.classList.remove('bg-sunken', 'text-ink-3');
     }
     $('#profile-name').textContent = p || 'Choose';

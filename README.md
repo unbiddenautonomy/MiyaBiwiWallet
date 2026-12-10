@@ -104,7 +104,7 @@ your two email addresses, so there's no login code to maintain.
 │   ├── manifest.json
 │   ├── sw.js                # Service worker (offline shell)
 │   ├── _headers             # Security and caching headers
-│   └── icons/               # App, home-screen and tab icons (the king and queen card)
+│   └── icons/               # App, home-screen and tab icons (the king and queen card), and the King of Spades and Queen of Hearts avatars (third-party art, private use only)
 ├── scripts/
 │   ├── vendor.mjs           # Copies the pinned Tailwind, Chart.js and font files into public/vendor
 │   └── browser-check.mjs    # Playwright checks: sync, resilience, voice, layout, charts and Analytics
