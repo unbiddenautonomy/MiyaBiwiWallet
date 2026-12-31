@@ -421,7 +421,7 @@ test('DELETE is soft and restore brings the row back', async () => {
   await expectError(call('GET', `/api/expenses/${id}/restore`), 405, 'method_not_allowed');
 
   const health = await call('GET', '/api/health');
-  assert.equal(health.data.schema_version, 4);
+  assert.equal(health.data.schema_version, 5);
 });
 
 test('GET /api/report returns the period, its totals and the period before', async () => {
@@ -492,23 +492,95 @@ test('migrations upgrade a database from before this release, once', async () =>
     const db = await first.getD1Database('DB');
     for (const stmt of statements) await db.prepare(stmt).run();
     await db.prepare(`INSERT INTO expenses (user_name, description, amount_paise, category, expense_date)
-                      VALUES ('Wife', 'Old row', 12000, 'Other', '2026-01-02')`).run();
+                      VALUES ('Wife', 'Old row', 12000, 'Other', '2027-01-02')`).run();
     const h1 = await health(first);
-    assert.equal(h1.schema_version, 4);
+    assert.equal(h1.schema_version, 5);
     assert.equal(h1.expenses, 1);
     const versions = await db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
-    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3, 4]);
+    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3, 4, 5]);
     const old = await db.prepare('SELECT version, client_id, deleted_at FROM expenses').first();
     assert.deepEqual(old, { version: 1, client_id: null, deleted_at: null });
     await first.dispose();
 
     const second = new Miniflare(options);
     const h2 = await health(second);
-    assert.equal(h2.schema_version, 4);
+    assert.equal(h2.schema_version, 5);
     assert.equal(h2.expenses, 1);
     const db2 = await second.getD1Database('DB');
     const after = await db2.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
     assert.deepEqual(after.results, versions.results);
+    await second.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the fresh start hides every entry dated before 1 January 2027, once, and can be undone', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mbw-d1-'));
+  const options = {
+    modules: true,
+    scriptPath: 'src/index.js',
+    modulesRules: [
+      { type: 'ESModule', include: ['**/*.js'] },
+      { type: 'Text', include: ['**/*.sql'] },
+    ],
+    compatibilityDate: '2026-07-01',
+    d1Databases: ['DB'],
+    d1Persist: dir,
+  };
+  const sql = (file) => readFileSync(file, 'utf8')
+    .split('\n').filter((line) => !line.trim().startsWith('--')).join('\n')
+    .split(';').map((s) => s.trim()).filter(Boolean);
+  const STAMP = '2026-12-31T18:30:00.000Z';
+  const clientId = '0b7a1f52-3c4d-4e5f-8a6b-7c8d9e0f1a2b';
+  const TABLES = ['expenses', 'incomes', 'cash_bundles'];
+  try {
+    // A database exactly as version 4 leaves it, with entries on both sides of the cutoff.
+    const first = new Miniflare(options);
+    const db = await first.getD1Database('DB');
+    const setup = [
+      ...['schema.sql', 'migrations/0002_sync_fields.sql', 'migrations/0003_income.sql', 'migrations/0004_cash_bundles.sql'].flatMap(sql),
+      'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT)',
+      'INSERT INTO schema_migrations (version) VALUES (1), (2), (3), (4)',
+      `INSERT INTO expenses (client_id, user_name, description, amount_paise, expense_date, deleted_at) VALUES
+        ('${clientId}', 'Wife', 'Old', 100, '2026-12-31', NULL),
+        (NULL, 'Wife', 'Binned by hand', 100, '2026-12-30', '2026-12-30T10:00:00.000Z'),
+        (NULL, 'Husband', 'New year chai', 100, '2027-01-01', NULL)`,
+      `INSERT INTO incomes (user_name, description, amount_paise, kind, start_date) VALUES
+        ('Wife', 'Salary', 100, 'monthly', '2026-08-01'), ('Husband', 'Bonus', 100, 'one_off', '2026-12-31')`,
+      `INSERT INTO cash_bundles (user_name, amount_paise, withdrawn_on) VALUES ('Wife', 5000000, '2026-12-31')`,
+      `INSERT INTO settings (key, value) VALUES ('savings_goal_paise', '500')`,
+    ];
+    for (const stmt of setup) await db.prepare(stmt).run();
+    const get = async (path, init) => (await first.dispatchFetch(`${BASE}${path}`, init)).json();
+    const list = () => get('/api/expenses?start=2026-01-01&end=2027-01-31');
+
+    assert.equal((await get('/api/health')).schema_version, 5);
+    assert.deepEqual((await list()).expenses.map((e) => e.description), ['New year chai']);
+    assert.deepEqual((await get('/api/incomes')).incomes, []);
+    assert.deepEqual((await get('/api/bundles')).bundles, []);
+    assert.equal((await get('/api/settings')).savings_goal_paise, 500);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM expenses').first()).n, 3);
+
+    // A phone retrying an entry the server already had does not bring it back.
+    const retry = await get('/api/expenses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: clientId, user_name: 'Wife', amount_paise: 100, description: 'Old', expense_date: '2026-12-31' }),
+    });
+    assert.equal(retry.duplicate, true);
+    assert.equal((await list()).count, 1);
+
+    // The undo written in the migration brings back what it hid, and only that.
+    for (const t of TABLES) {
+      await db.prepare(`UPDATE ${t} SET deleted_at = NULL, version = version + 1 WHERE deleted_at = '${STAMP}'`).run();
+    }
+    await first.dispose();
+    const second = new Miniflare(options);
+    const again = async (path) => (await second.dispatchFetch(`${BASE}${path}`)).json();
+    assert.deepEqual((await again('/api/expenses?start=2026-01-01&end=2027-01-31')).expenses.map((e) => e.description), ['New year chai', 'Old']);
+    assert.equal((await again('/api/incomes')).incomes.length, 2);
+    assert.equal((await again('/api/bundles')).bundles.length, 1);
     await second.dispose();
   } finally {
     rmSync(dir, { recursive: true, force: true });

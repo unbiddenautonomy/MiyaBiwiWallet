@@ -81,7 +81,8 @@ your two email addresses, so there's no login code to maintain.
 ├── migrations/
 │   ├── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
 │   ├── 0003_income.sql      # Migration 3: incomes and settings (savings goal)
-│   └── 0004_cash_bundles.sql# Migration 4: cash taken out in bundles
+│   ├── 0004_cash_bundles.sql# Migration 4: cash taken out in bundles
+│   └── 0005_fresh_start.sql # Migration 5: hides every entry dated before 1 January 2027 (restorable)
 ├── src/
 │   ├── index.js             # Worker: REST API, validation, error codes, static asset fallthrough
 │   └── migrate.js           # Applies pending migrations once per Worker instance
