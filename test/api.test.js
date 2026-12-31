@@ -7,8 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addDays, istToday } from '../public/shared/dates.js';
 import { summarize } from '../public/shared/summary.js';
+import { AUTH_BINDINGS, claim } from './helpers.js';
 
 let mf;
+let cookie;
 const BASE = 'http://localhost';
 
 before(async () => {
@@ -21,9 +23,10 @@ before(async () => {
     ],
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
-    bindings: { ALLOWED_ORIGINS: 'http://localhost:5173' },
+    bindings: { ALLOWED_ORIGINS: 'http://localhost:5173', ...AUTH_BINDINGS },
   });
   await mf.ready;
+  cookie = await claim(mf);
 });
 
 after(async () => {
@@ -33,7 +36,7 @@ after(async () => {
 async function call(method, path, body, headers = {}) {
   const res = await mf.dispatchFetch(`${BASE}${path}`, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json', ...headers } : headers,
+    headers: { Cookie: cookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
@@ -44,7 +47,7 @@ test('health creates the schema on first use', async () => {
   const { status, data } = await call('GET', '/api/health');
   assert.equal(status, 200);
   assert.equal(data.ok, true);
-  assert.equal(data.expenses, 0);
+  assert.equal(data.expenses, undefined, 'health counts nobody\'s entries');
   assert.match(data.today, /^\d{4}-\d{2}-\d{2}$/);
 });
 
@@ -117,7 +120,7 @@ test('POST validation errors', async () => {
   assert.equal((await call('POST', '/api/expenses', { text: 'dinner 200', user_name: 'Wife', category: 'Snacks' })).status, 400);
   assert.equal((await call('POST', '/api/expenses', { text: 'dinner 200', user_name: 'Wife', expense_date: '2026-02-30' })).status, 400);
   assert.equal((await call('POST', '/api/expenses', { amount: -5, user_name: 'Wife' })).status, 400);
-  const notJson = await mf.dispatchFetch(`${BASE}/api/expenses`, { method: 'POST', body: 'x' });
+  const notJson = await mf.dispatchFetch(`${BASE}/api/expenses`, { method: 'POST', headers: { Cookie: cookie }, body: 'x' });
   assert.equal(notJson.status, 415);
 });
 
@@ -226,7 +229,7 @@ async function expectError(promise, status, code, field) {
 async function rawPost(body, contentType = 'application/json') {
   const res = await mf.dispatchFetch(`${BASE}/api/expenses`, {
     method: 'POST',
-    headers: { 'Content-Type': contentType },
+    headers: { Cookie: cookie, 'Content-Type': contentType },
     body,
   });
   const text = await res.text();
@@ -421,7 +424,7 @@ test('DELETE is soft and restore brings the row back', async () => {
   await expectError(call('GET', `/api/expenses/${id}/restore`), 405, 'method_not_allowed');
 
   const health = await call('GET', '/api/health');
-  assert.equal(health.data.schema_version, 5);
+  assert.equal(health.data.schema_version, 6);
 });
 
 test('GET /api/report returns the period, its totals and the period before', async () => {
@@ -479,6 +482,7 @@ test('migrations upgrade a database from before this release, once', async () =>
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
     d1Persist: dir,
+    bindings: AUTH_BINDINGS,
   };
   const statements = readFileSync('schema.sql', 'utf8')
     .split('\n').filter((line) => !line.trim().startsWith('--')).join('\n')
@@ -494,18 +498,16 @@ test('migrations upgrade a database from before this release, once', async () =>
     await db.prepare(`INSERT INTO expenses (user_name, description, amount_paise, category, expense_date)
                       VALUES ('Wife', 'Old row', 12000, 'Other', '2027-01-02')`).run();
     const h1 = await health(first);
-    assert.equal(h1.schema_version, 5);
-    assert.equal(h1.expenses, 1);
+    assert.equal(h1.schema_version, 6);
     const versions = await db.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
-    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3, 4, 5]);
+    assert.deepEqual(versions.results.map((r) => r.version), [1, 2, 3, 4, 5, 6]);
     const old = await db.prepare('SELECT version, client_id, deleted_at FROM expenses').first();
     assert.deepEqual(old, { version: 1, client_id: null, deleted_at: null });
     await first.dispose();
 
     const second = new Miniflare(options);
     const h2 = await health(second);
-    assert.equal(h2.schema_version, 5);
-    assert.equal(h2.expenses, 1);
+    assert.equal(h2.schema_version, 6);
     const db2 = await second.getD1Database('DB');
     const after = await db2.prepare('SELECT version, applied_at FROM schema_migrations ORDER BY version').all();
     assert.deepEqual(after.results, versions.results);
@@ -527,6 +529,7 @@ test('the fresh start hides every entry dated before 1 January 2027, once, and c
     compatibilityDate: '2026-07-01',
     d1Databases: ['DB'],
     d1Persist: dir,
+    bindings: AUTH_BINDINGS,
   };
   const sql = (file) => readFileSync(file, 'utf8')
     .split('\n').filter((line) => !line.trim().startsWith('--')).join('\n')
@@ -552,10 +555,11 @@ test('the fresh start hides every entry dated before 1 January 2027, once, and c
       `INSERT INTO settings (key, value) VALUES ('savings_goal_paise', '500')`,
     ];
     for (const stmt of setup) await db.prepare(stmt).run();
-    const get = async (path, init) => (await first.dispatchFetch(`${BASE}${path}`, init)).json();
+    const owner = await claim(first);
+    const get = async (path, init = {}) => (await first.dispatchFetch(`${BASE}${path}`, { ...init, headers: { ...init.headers, Cookie: owner } })).json();
     const list = () => get('/api/expenses?start=2026-01-01&end=2027-01-31');
 
-    assert.equal((await get('/api/health')).schema_version, 5);
+    assert.equal((await get('/api/health')).schema_version, 6);
     assert.deepEqual((await list()).expenses.map((e) => e.description), ['New year chai']);
     assert.deepEqual((await get('/api/incomes')).incomes, []);
     assert.deepEqual((await get('/api/bundles')).bundles, []);
@@ -577,7 +581,7 @@ test('the fresh start hides every entry dated before 1 January 2027, once, and c
     }
     await first.dispose();
     const second = new Miniflare(options);
-    const again = async (path) => (await second.dispatchFetch(`${BASE}${path}`)).json();
+    const again = async (path) => (await second.dispatchFetch(`${BASE}${path}`, { headers: { Cookie: owner } })).json();
     assert.deepEqual((await again('/api/expenses?start=2026-01-01&end=2027-01-31')).expenses.map((e) => e.description), ['New year chai', 'Old']);
     assert.equal((await again('/api/incomes')).incomes.length, 2);
     assert.equal((await again('/api/bundles')).bundles.length, 1);

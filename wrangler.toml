@@ -31,6 +31,12 @@ fallthrough = true
 # Comma-separated origins allowed to call the API cross-origin (e.g. "http://localhost:5173").
 # The app itself is same-origin, so this stays empty in production.
 ALLOWED_ORIGINS = ""
+# SHA-256 of the one-time code that opens household 1, the wallet that holds everything recorded
+# before logins existed. The code is 100 random bits, so its hash is safe to publish. To issue a new
+# one (both logins lost), put the hash of a new code here and deploy.
+OWNER_SETUP_SHA256 = "6be1d3a8361d8e838b170ce6c769aca41f35d08e1e3394f52bf7e47dd439e1e7"
+# "open" lets any couple start a wallet of their own. Anything else keeps new wallets closed.
+SIGNUPS = "closed"
 
 [observability]
 enabled = true
