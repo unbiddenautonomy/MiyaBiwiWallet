@@ -5,15 +5,15 @@ A mobile-first PWA for a couple to track daily expenses together. Speak or type 
 amount, cleans up the description and picks a category for you.
 
 Runs entirely on Cloudflare's free tier: one **Cloudflare Worker** serves both the app (static assets)
-and the JSON API, with **Cloudflare D1** (SQLite) for storage. **Cloudflare Access** keeps it private to
-your two email addresses, so there's no login code to maintain.
+and the JSON API, with **Cloudflare D1** (SQLite) for storage. Each couple
+logs in to their own wallet, and anyone without a login gets a demo with made-up data.
 
 ## Features
 
 - **One composer at the bottom of the screen.** Type or speak a note like *"Swiggy dinner 480"*. A preview
   pill above the field shows what will be saved: amount, category, date, who spent it and the
   description. Tap any chip to change it; the person chip flips between Husband and Wife, so either of
-  you can log for the other. Each phone remembers whose it is (tap your name at the top to change it).
+  you can log for the other. A phone belongs to whoever logged in on it.
   When a note holds more than one number (*"Dolo 650 30"*), the
   app asks which amount you meant instead of guessing.
 - **Voice input** with the browser's Web Speech API. The mic keeps listening through pauses: say
@@ -69,6 +69,10 @@ your two email addresses, so there's no login code to maintain.
   change or delete it. Bundle saves need a connection: when offline the note stays in the box.
 - **Card colour.** The two headline cards are pastel mint; each phone can switch them to peach or sky in
   the menu under your name.
+- **Logins.** Husband and Wife each have an email and password for the one shared wallet. Entries are
+  saved only for someone who is logged in, and only that couple can see them.
+- **Guest demo.** Without a login the app opens on a sample couple, with every tab working. What a guest
+  adds stays in that page's memory: nothing is sent, nothing is stored, and a reload starts it over.
 - **Installable PWA** with an offline app shell. Tailwind, Chart.js and the two typefaces (Figtree for
   text, Bricolage Grotesque for headings and figures) are served from the app itself, not a CDN.
 
@@ -82,9 +86,12 @@ your two email addresses, so there's no login code to maintain.
 │   ├── 0002_sync_fields.sql # Migration 2: client_id, version, deleted_at
 │   ├── 0003_income.sql      # Migration 3: incomes and settings (savings goal)
 │   ├── 0004_cash_bundles.sql# Migration 4: cash taken out in bundles
-│   └── 0005_fresh_start.sql # Migration 5: hides every entry dated before 1 January 2027 (restorable)
+│   ├── 0005_fresh_start.sql # Migration 5: hides every entry dated before 1 January 2027 (restorable)
+│   └── 0006_logins.sql      # Migration 6: households, logins, and a household on every entry
 ├── src/
 │   ├── index.js             # Worker: REST API, validation, error codes, static asset fallthrough
+│   ├── auth.js              # Logins, sessions, invites and limits on guessing
+│   ├── http.js              # Error type and JSON body reader
 │   └── migrate.js           # Applies pending migrations once per Worker instance
 ├── public/                  # The PWA, served as static assets
 │   ├── index.html           # Single-page app
@@ -98,6 +105,8 @@ your two email addresses, so there's no login code to maintain.
 │   │   ├── summary.js       # Totals by person, category and day
 │   │   ├── analytics.js     # Savings, projection, safe daily spend, usual, insights
 │   │   ├── bundles.js       # Bundle notes: count, amount and date parsing, resolver, totals
+│   │   ├── auth.js          # Email, code and password rules; the password is stretched on the phone
+│   │   ├── demo.js          # The guest demo: sample data and an in-memory stand-in for the API
 │   │   ├── csv.js           # CSV export
 │   │   ├── voice-commands.js# Spoken punctuation and "done" / "end note"
 │   │   └── voice-machine.js # Dictation as a testable state machine
@@ -114,6 +123,9 @@ your two email addresses, so there's no login code to maintain.
 ```
 
 ## API
+
+Only `/api/me`, `/api/auth/*`, `/api/categories`, `/api/parse` and `/api/health` answer without a login.
+Every other route needs the session cookie (401 `login_required`) and works only on that login's household.
 
 | Method | Path | Body / query | Notes |
 |---|---|---|---|
@@ -135,7 +147,13 @@ your two email addresses, so there's no login code to maintain.
 | PATCH | `/api/bundles/:id` | any of `{ amount_paise, bundles, withdrawn_on, note, user_name }`, plus `expected_version` | 409 `version_conflict` with the current record when the other phone changed it first |
 | DELETE | `/api/bundles/:id` | | Soft delete; `POST /api/bundles/:id/restore` undoes it |
 | GET | `/api/categories` | | Category and user lists |
-| GET | `/api/health` | | Row count, IST date and schema version |
+| GET | `/api/health` | | IST date and schema version |
+| GET | `/api/me` | | The login on this phone, or `member: null` for a guest |
+| POST | `/api/auth/login` | `{ email, key }` | `key` is the password stretched on the phone (`public/shared/auth.js`) |
+| POST | `/api/auth/join` | `{ code, email, key, person? }` | Sets up a login from a partner's invite or the setup code. For someone who already has a login it replaces it |
+| POST | `/api/auth/signup` | `{ email, key, person }` | A new wallet, only when `SIGNUPS = "open"` |
+| POST | `/api/auth/invite` | | A one-time code for the other person, valid 48 hours |
+| POST | `/api/auth/logout` | | Ends the session on this phone |
 
 `user_name` is `Husband` or `Wife`. Amounts are integer paise (`48000` is ₹480); the older `amount` field in
 rupees is still accepted. Amounts above ₹1,00,000 need `confirm_large: true`, and the ceiling is
@@ -145,7 +163,9 @@ Errors come back as `{ error, code, field? }`. The codes are `invalid_json`, `un
 `body_too_large`, `invalid_user`, `invalid_client_id`, `invalid_amount`, `amount_too_large`,
 `amount_needs_confirmation`, `amount_missing`, `invalid_category`, `invalid_date`, `invalid_text`,
 `invalid_description`, `invalid_range`, `invalid_id`, `invalid_version`, `invalid_kind`, `invalid_month`,
-`invalid_end`, `bundle_amount_missing`, `invalid_bundles`, `invalid_note`, `nothing_to_update`, `version_conflict`, `not_found` and `method_not_allowed`.
+`invalid_end`, `bundle_amount_missing`, `invalid_bundles`, `invalid_note`, `nothing_to_update`, `version_conflict`, `not_found`,
+`method_not_allowed`, `login_required`, `other_login`, `wrong_login`, `invalid_email`, `invalid_key`, `invalid_person`,
+`invalid_code`, `email_taken`, `signups_closed` and `too_many_tries`.
 
 ## Deploy
 
@@ -182,17 +202,21 @@ add the printed `database_id = "..."` line under `[[d1_databases]]` in `wrangler
 
 Your app is then live at `https://miyabiwiwallet.<your-subdomain>.workers.dev`.
 
-### Lock it down with Cloudflare Access (free, no code)
+### Set up the logins
 
-1. **Workers & Pages → miyabiwiwallet → Access** (or Settings → Domains & Routes → workers.dev) →
-   **Protect this Worker behind Access** → choose **All traffic** → create the policy → **Apply**.
-2. Go to **Zero Trust → Access controls → Applications**, open the application that was just created,
-   and edit its policy: **Action: Allow**, **Include → Emails** → add both of your email addresses.
-   Remove any broader rule (such as "Cloudflare account" or "Email domain").
-3. In **Zero Trust → Settings → Authentication → Login methods**, make sure **One-time PIN** is enabled.
-4. Open the URL in a private window: you should see the Cloudflare login page, get a PIN by email, and
-   land in the app. Anyone else is blocked. Set the session duration (e.g. 1 month) so you rarely have to
-   sign in again.
+Everything recorded before logins existed belongs to household 1. Its owners claim it with a one-time
+setup code; only the code's SHA-256 is in the repo (`OWNER_SETUP_SHA256` in `wrangler.toml`).
+
+1. On the first phone: **Log in → I have a code**, enter the setup code, choose Husband or Wife, and pick an
+   email and password.
+2. Tap your picture at the top → **Invite**, and send the link or code to the other phone.
+3. If the app sits behind **Cloudflare Access**, guests cannot reach the demo. Remove the Access application
+   only after both logins work.
+
+Forgot a password? The other person makes a new code from the same menu. If both are lost, generate a new
+random code of 20 characters, put its SHA-256 in `OWNER_SETUP_SHA256` and deploy.
+
+`SIGNUPS = "open"` in `wrangler.toml` lets other couples start their own separate wallets.
 
 ### Install on your phones
 
@@ -201,7 +225,7 @@ Open the URL, sign in once, then:
 - **Android (Chrome):** menu ⋮ → **Install app** / **Add to Home screen**.
 - **iPhone (Safari):** Share → **Add to Home Screen**.
 
-On first open, pick whose phone it is. Voice input needs microphone permission the first time.
+On iPhone the Home Screen app keeps its own login, so log in once there too. Voice input needs microphone permission the first time.
 
 On iPhone, the mic button listens only when the app is open in Safari. In the Home Screen app, tap the
 text field and use the mic key on the keyboard instead.
@@ -214,11 +238,11 @@ npm run dev        # http://localhost:8787 with a local D1 database
 npm test           # all Node tests: parser, voice, shared modules and the API on a local D1 (Miniflare)
 ```
 
-Browser checks (sync, offline, voice, layout, charts and Analytics) run with Playwright against a fresh local database. They
+Browser checks (sync, offline, voice, layout, charts, Analytics, logins and the guest demo) run with Playwright against a fresh local database. They
 are not part of `npm test` and need Playwright installed on the machine:
 
 ```sh
-npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"   # in one terminal
+npm run dev:check                                          # in one terminal
 node scripts/browser-check.mjs                             # in another
 ```
 

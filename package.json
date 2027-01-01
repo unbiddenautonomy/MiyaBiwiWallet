@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "dev": "wrangler dev",
+    "dev:check": "wrangler dev --port 8787 --persist-to \"$(mktemp -d)\" --var OWNER_SETUP_SHA256:6fe37ee4e3c90ca7649ace374f8142a10886edd1d794012c5b1bb3b8e100a8dc",
     "deploy": "wrangler deploy",
     "vendor": "node scripts/vendor.mjs",
     "db:local": "wrangler d1 execute miyabiwiwallet-db --local --file=./schema.sql",

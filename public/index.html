@@ -207,6 +207,12 @@
         </button>
       </div>
     </div>
+    <div id="demo-bar" hidden class="border-y border-[#f1d38a] bg-[#fff4d6] text-[#5c3d00]">
+      <div class="max-w-xl mx-auto flex items-center justify-between gap-3 pl-4 pr-2">
+        <p class="py-1.5 text-[13px] leading-snug"><strong class="font-semibold">Demo with sample data.</strong> Nothing you add here is saved.</p>
+        <button id="demo-login" type="button" class="h-11 shrink-0 px-3 text-sm font-semibold underline">Log in</button>
+      </div>
+    </div>
   </header>
 
   <main id="scroll" class="flex-1 min-h-0 overflow-y-auto overscroll-contain">
@@ -594,9 +600,26 @@
         <h2 id="menu-title" class="font-display text-xl font-semibold">This phone belongs to</h2>
         <button type="button" data-close="menu" aria-label="Close" class="size-11 shrink-0 rounded-full bg-sunken text-ink-2 flex items-center justify-center"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-4" aria-hidden="true"><path stroke-linecap="round" d="m5 5 10 10M15 5 5 15"/></svg></button>
       </div>
-      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="menu-title">
+      <div id="menu-people" class="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="menu-title">
         <button type="button" role="radio" data-menu-profile="Husband" class="tile h-14 font-semibold flex items-center justify-center gap-2"></button>
         <button type="button" role="radio" data-menu-profile="Wife" class="tile h-14 font-semibold flex items-center justify-center gap-2"></button>
+      </div>
+      <div id="account" hidden class="space-y-2">
+        <div class="flex items-center gap-3">
+          <span id="account-disc" class="shrink-0"></span>
+          <p class="min-w-0"><span id="account-person" class="block text-sm font-semibold"></span>
+            <span id="account-email" class="block truncate text-xs text-ink-2"></span></p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="invite-btn" type="button" class="btn h-11 px-2 text-sm"></button>
+          <button id="logout-btn" type="button" class="btn h-11 px-2 text-sm">Log out</button>
+        </div>
+        <div id="invite-box" hidden class="rounded-xl bg-[#f3f2ee] p-3 space-y-2">
+          <p id="invite-text" class="text-sm text-ink-2"></p>
+          <p id="invite-code" class="font-display text-2xl font-semibold tracking-wide tabular select-all"></p>
+          <button id="invite-share" type="button" class="btn-primary h-11 w-full text-sm">Share the link</button>
+        </div>
+        <p id="account-error" hidden class="text-xs font-semibold text-danger" role="alert"></p>
       </div>
       <button id="auto-add-switch" type="button" role="switch" aria-checked="false"
         class="w-full min-h-14 rounded-xl bg-[#f3f2ee] px-3 py-2 flex items-center justify-between gap-3 text-left">
@@ -779,15 +802,53 @@
     </div>
   </div>
 
-  <!-- First-run: who uses this phone -->
-  <div id="welcome" hidden class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-ink/50">
-    <div class="w-full max-w-sm bg-white rounded-[20px] p-6 space-y-4 text-center shadow-2xl">
-      <h2 class="font-display text-2xl font-semibold">Whose phone is this?</h2>
-      <p class="text-sm text-ink-2">New expenses will be logged for this person by default. You can change it any time from the top bar.</p>
-      <div class="grid grid-cols-2 gap-3">
-        <button type="button" data-welcome="Husband" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-12 rounded-full" style="background: var(--husband); padding: 2px" aria-hidden="true"><img src="/icons/avatar-husband.png" alt="" draggable="false" class="block size-full rounded-full"></span>Husband</button>
-        <button type="button" data-welcome="Wife" class="tile h-24 text-base font-semibold flex flex-col items-center justify-center gap-2"><span class="size-12 rounded-full" style="background: var(--wife); padding: 2px" aria-hidden="true"><img src="/icons/avatar-wife.png" alt="" draggable="false" class="block size-full rounded-full"></span>Wife</button>
+  <!-- Log in, use a code, or start a wallet -->
+  <div id="login" hidden class="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+    <div data-close="login" class="absolute inset-0 bg-ink/50"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="login-title"
+      class="sheet-enter sheet-panel relative w-full max-w-xl p-4 space-y-4 max-h-[92dvh] overflow-y-auto"
+      style="padding-bottom: calc(1rem + env(safe-area-inset-bottom))">
+      <div class="grabber" aria-hidden="true"></div>
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 pt-1">
+          <h2 id="login-title" class="font-display text-xl font-semibold"></h2>
+          <p id="login-note" class="mt-1 text-sm text-ink-2 empty:hidden"></p>
+        </div>
+        <button type="button" data-close="login" aria-label="Close" class="size-11 shrink-0 rounded-full bg-sunken text-ink-2 flex items-center justify-center"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="size-4" aria-hidden="true"><path stroke-linecap="round" d="m5 5 10 10M15 5 5 15"/></svg></button>
       </div>
+      <form id="login-form" class="space-y-3" novalidate>
+        <div data-for="join">
+          <label for="login-code" class="block text-xs font-semibold text-ink-3 mb-1">Code</label>
+          <input id="login-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKMN"
+            class="field w-full h-12 px-3 text-base tabular uppercase">
+        </div>
+        <div id="login-person">
+          <span class="block text-xs font-semibold text-ink-3 mb-1">You are</span>
+          <div role="radiogroup" aria-label="You are" class="grid grid-cols-2 gap-2">
+            <button type="button" role="radio" aria-checked="false" data-login-person="Husband" class="tile h-14 font-semibold flex items-center justify-center gap-2"></button>
+            <button type="button" role="radio" aria-checked="false" data-login-person="Wife" class="tile h-14 font-semibold flex items-center justify-center gap-2"></button>
+          </div>
+        </div>
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-ink-3 mb-1">Email</label>
+          <input id="login-email" name="username" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false"
+            class="field w-full h-12 px-3 text-base">
+        </div>
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-ink-3 mb-1">Password</label>
+          <input id="login-password" name="password" type="password" class="field w-full h-12 px-3 text-base" aria-describedby="login-password-note">
+          <p id="login-password-note" class="mt-1 text-xs text-ink-2">At least 10 characters. Pick one you don't use elsewhere.</p>
+        </div>
+        <p id="login-error" hidden class="text-sm font-semibold text-danger" role="alert"></p>
+        <button id="login-submit" type="submit" class="btn-primary w-full h-12"></button>
+      </form>
+      <div class="flex flex-wrap justify-center gap-x-2">
+        <button type="button" data-login-mode="login" class="btn-quiet h-11 px-3 text-sm">I have a login</button>
+        <button type="button" data-login-mode="join" class="btn-quiet h-11 px-3 text-sm">I have a code</button>
+        <button type="button" data-login-mode="signup" class="btn-quiet h-11 px-3 text-sm">Start a new wallet</button>
+        <button id="login-demo" type="button" class="btn-quiet h-11 px-3 text-sm">See the demo</button>
+      </div>
+      <p data-for="login" class="text-center text-xs text-ink-2">Forgot your password? The other person can make a new code for you from their menu.</p>
     </div>
   </div>
 
@@ -810,6 +871,8 @@
   import { bundlesToPaise, formatBundles, isBundleNote, paiseToBundles, resolveBundle, summarizeBundles } from '/shared/bundles.js';
   import { summarize } from '/shared/summary.js';
   import { csvFileName, toCsv } from '/shared/csv.js';
+  import { AUTH, deriveKey, normalizeCode, normalizeEmail } from '/shared/auth.js';
+  import { createDemo } from '/shared/demo.js';
   import { VOICE, VOICE_MESSAGES, finishMessage, initialVoice, shouldAutoAdd, voiceStep } from '/shared/voice-machine.js';
 
   // ------------------------------------------------------------------
@@ -818,7 +881,7 @@
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
   const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd', everyday: 'mbw.everyday', outbox: 'mbw.outbox.v1', hero: 'mbw.hero' };
+  const STORAGE = { user: 'mbw.user', view: 'mbw.view', autoAdd: 'mbw.autoAdd', everyday: 'mbw.everyday', outbox: 'mbw.outbox.v1', hero: 'mbw.hero', account: 'mbw.account' };
   const HEROES = ['mint', 'peach', 'sky'];
   const VIEWS = ['day', 'week', 'month'];
 
@@ -849,12 +912,28 @@
   const roundRupee = (p) => Math.round(p / 100) * 100;
 
   // ------------------------------------------------------------------
+  // Account: who is logged in on this phone. Without one the page runs the guest demo, whose data is
+  // made up, stays in memory and never reaches the server or this phone's storage.
+  // ------------------------------------------------------------------
+  function readAccount() {
+    try {
+      const a = JSON.parse(storageGet(STORAGE.account, 'null'));
+      return a && Number.isSafeInteger(a.household_id) && USERS.includes(a.person) ? a : null;
+    } catch { return null; }
+  }
+  const account = { member: readAccount(), partner: null, signupsOpen: false };
+  let demo = null; // set only when this page is the demo
+  // Unsent entries belong to one household, so another couple's login on this phone never sends them.
+  // Household 1 keeps the key used before logins existed: those entries are theirs.
+  const outboxKey = () => (account.member.household_id === 1 ? STORAGE.outbox : `${STORAGE.outbox}.h${account.member.household_id}`);
+
+  // ------------------------------------------------------------------
   // State: the one place app data lives
   // ------------------------------------------------------------------
   const storedProfile = storageGet(STORAGE.user);
   const storedView = storageGet(STORAGE.view);
   const state = {
-    profile: USERS.includes(storedProfile) ? storedProfile : null,
+    profile: account.member ? account.member.person : USERS.includes(storedProfile) ? storedProfile : null,
     settings: { autoAdd: storageGet(STORAGE.autoAdd) === '1', hero: HEROES.includes(storageGet(STORAGE.hero)) ? storageGet(STORAGE.hero) : 'mint' },
     ui: {
       view: VIEWS.includes(storedView) ? storedView : 'day',
@@ -917,9 +996,11 @@
     $('#toast-action').onclick = null;
   }
 
-  function showBanner(text, { reload = false } = {}) {
+  function showBanner(text, { action, onAction } = {}) {
     $('#banner-text').textContent = text;
-    $('#banner-action').hidden = !reload;
+    $('#banner-action').hidden = !action;
+    $('#banner-action').textContent = action || '';
+    $('#banner-action').onclick = onAction || null;
     $('#banner').hidden = false;
   }
 
@@ -940,6 +1021,11 @@
   }
 
   async function api(path, { method = 'GET', body, timeoutMs, signal } = {}) {
+    if (demo && !path.startsWith('/auth/') && path !== '/me') {
+      const { status, data } = demo.request(path, { method, body });
+      if (status >= 400) throw new ApiError('http', data.error, { status, code: data.code, data });
+      return { status, data };
+    }
     const ctrl = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs ?? (method === 'GET' ? 10000 : 12000));
@@ -953,7 +1039,10 @@
     try {
       res = await fetch(`/api${path}`, {
         method,
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(account.member ? { 'X-Household': String(account.member.household_id) } : {}),
+        },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         credentials: 'same-origin',
         redirect: 'manual',
@@ -970,8 +1059,13 @@
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
     }
-    if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
-      showBanner('Your sign-in has expired.', { reload: true });
+    if (res.status === 401 && data) {
+      askLoginAgain();
+      throw new ApiError('auth', 'Please log in again.');
+    }
+    if (res.type === 'opaqueredirect' || ((res.status === 401 || res.status === 403) && !data)) {
+      // Cloudflare Access, when it is on, answers before the app does.
+      showBanner('Your sign-in has expired.', { action: 'Reload', onAction: () => window.location.reload() });
       throw new ApiError('auth', 'Please sign in again.');
     }
     if (!res.ok) {
@@ -1781,11 +1875,12 @@
   // Outbox: creates not yet confirmed by the server
   // ------------------------------------------------------------------
   function persistOutbox() {
-    storageSet(STORAGE.outbox, JSON.stringify(state.outbox));
+    if (!account.member) return; // the demo keeps nothing
+    storageSet(outboxKey(), JSON.stringify(state.outbox));
   }
   function readOutbox() {
     try {
-      const items = JSON.parse(storageGet(STORAGE.outbox, '[]'));
+      const items = JSON.parse(storageGet(outboxKey(), '[]'));
       if (!Array.isArray(items)) return [];
       return items.filter((i) => i && i.client_id && i.payload && i.fields)
         .map((i) => ({ ...i, status: i.status === 'sending' ? 'queued' : i.status }));
@@ -2729,7 +2824,7 @@
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    for (const sel of ['#bundle-sheet', '#goal-sheet', '#income-sheet', '#export-sheet', '#menu', '#sheet']) {
+    for (const sel of ['#login', '#bundle-sheet', '#goal-sheet', '#income-sheet', '#export-sheet', '#menu', '#sheet']) {
       if (!$(sel).hidden) { closeDialog(sel); return; }
     }
     if (state.ui.trayId !== null) { state.ui.trayId = null; render(); }
@@ -2751,6 +2846,16 @@
     $('#profile-name').textContent = p || 'Choose';
     // The name is hidden on narrow phones to make room for the logo, so the button names itself.
     $('#profile-chip').setAttribute('aria-label', p ? `${p}, menu` : 'Choose who you are');
+    $('#menu-title').textContent = account.member ? 'Your wallet' : 'Try the demo as';
+    $('#menu-people').hidden = Boolean(account.member);
+    $('#account').hidden = !account.member;
+    if (account.member) {
+      const partner = USERS.find((u) => u !== account.member.person);
+      $('#account-disc').innerHTML = personDisc(account.member.person, 'size-10');
+      $('#account-person').textContent = `Logged in as ${account.member.person}`;
+      $('#account-email').textContent = account.member.email;
+      $('#invite-btn').textContent = account.partner ? `Reset ${partner}'s login` : `Invite ${partner}`;
+    }
     $$('[data-menu-profile]').forEach((b) => {
       const name = b.dataset.menuProfile;
       const on = name === p;
@@ -2767,7 +2872,6 @@
 
   function setProfile(name) {
     state.profile = name;
-    storageSet(STORAGE.user, name);
     drawProfile();
     updateDraft();
   }
@@ -2786,16 +2890,146 @@
     storageSet(STORAGE.autoAdd, state.settings.autoAdd ? '1' : '0');
     drawProfile();
   });
-  $$('[data-welcome]').forEach((b) => b.addEventListener('click', () => {
-    setProfile(b.dataset.welcome);
-    $('#welcome').hidden = true;
-  }));
+
+  // ------------------------------------------------------------------
+  // Log in, log out and invites. Every change of login reloads the page, so nothing on screen or in
+  // memory can carry over from the demo or from another household.
+  // ------------------------------------------------------------------
+  const loginForm = { mode: 'login', person: null, busy: false };
+  const LOGIN_COPY = {
+    login: { title: 'Log in to your wallet', submit: 'Log in' },
+    join: { title: 'Set up your login', submit: 'Set up my login' },
+    signup: { title: 'Start a wallet for the two of you', submit: 'Create our wallet' },
+  };
+  function drawLogin() {
+    const { mode, person, busy } = loginForm;
+    $('#login-title').textContent = LOGIN_COPY[mode].title;
+    $('#login-submit').textContent = busy ? 'One moment…' : LOGIN_COPY[mode].submit;
+    $('#login-submit').disabled = busy;
+    $$('#login [data-for]').forEach((el) => { el.hidden = el.dataset.for !== mode; });
+    $$('[data-login-mode]').forEach((b) => { b.hidden = b.dataset.loginMode === mode || (b.dataset.loginMode === 'signup' && !account.signupsOpen); });
+    // A partner's invite already says who they are; only the longer setup code has to ask.
+    $('#login-person').hidden = mode === 'login' || (mode === 'join' && normalizeCode($('#login-code').value).length <= AUTH.INVITE_LENGTH);
+    $$('[data-login-person]').forEach((b) => {
+      b.innerHTML = `${personDisc(b.dataset.loginPerson, 'size-7 text-sm')}<span>${b.dataset.loginPerson}</span>`;
+      b.setAttribute('aria-checked', String(b.dataset.loginPerson === person));
+    });
+    $('#login-password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    $('#login-password-note').hidden = mode === 'login';
+  }
+  function loginError(message, field) {
+    $('#login-error').textContent = message || '';
+    $('#login-error').hidden = !message;
+    if (field) $(field).focus();
+  }
+  function openLogin(mode = 'login', note = '') {
+    loginForm.mode = mode;
+    $('#login-note').textContent = note;
+    loginError('');
+    drawLogin();
+    openDialog('#login');
+    $(mode === 'join' && !$('#login-code').value ? '#login-code' : '#login-email').focus({ preventScroll: true });
+  }
+  /** The server no longer knows this phone's login. Entries typed meanwhile wait on the phone. */
+  function askLoginAgain() {
+    if (!account.member) return;
+    const open = () => openLogin('login', 'You have been logged out. Entries you add now wait on this phone until you log in again.');
+    if (!$('#banner').hidden && $('#banner-action').textContent === 'Log in') return;
+    showBanner('You are logged out on this phone.', { action: 'Log in', onAction: open });
+    open();
+  }
+  function enterAs(member) {
+    storageSet(STORAGE.account, JSON.stringify(member));
+    window.location.replace(window.location.pathname);
+  }
+  function leaveAccount() {
+    try {
+      localStorage.removeItem(STORAGE.account);
+      localStorage.removeItem(STORAGE.user);
+    } catch { /* nothing was stored */ }
+    window.location.replace(window.location.pathname);
+  }
+
+  $('#login-code').addEventListener('input', drawLogin);
+  $$('[data-login-person]').forEach((b) => b.addEventListener('click', () => { loginForm.person = b.dataset.loginPerson; drawLogin(); }));
+  $$('[data-login-mode]').forEach((b) => b.addEventListener('click', () => { loginForm.mode = b.dataset.loginMode; loginError(''); drawLogin(); }));
+  $('#login-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (loginForm.busy) return;
+    const { mode, person } = loginForm;
+    const email = normalizeEmail($('#login-email').value);
+    const password = $('#login-password').value;
+    const code = normalizeCode($('#login-code').value);
+    if (mode === 'join' && code.length < AUTH.INVITE_LENGTH) { loginError('Enter the whole code.', '#login-code'); return; }
+    if (!$('#login-person').hidden && !person) { loginError('Choose Husband or Wife.'); return; }
+    if (!email) { loginError('Enter a valid email address.', '#login-email'); return; }
+    if (!password) { loginError('Enter your password.', '#login-password'); return; }
+    if (mode !== 'login' && password.length < AUTH.PASSWORD_MIN) { loginError(`Use at least ${AUTH.PASSWORD_MIN} characters.`, '#login-password'); return; }
+    loginForm.busy = true;
+    loginError('');
+    drawLogin();
+    try {
+      const body = { email, key: await deriveKey(email, password) };
+      if (mode === 'join') body.code = code;
+      if (mode !== 'login' && person) body.person = person;
+      const { data } = await api(`/auth/${mode}`, { method: 'POST', body, timeoutMs: 20000 });
+      enterAs(data.member);
+    } catch (err) {
+      loginForm.busy = false;
+      drawLogin();
+      loginError(err instanceof ApiError ? err.message : 'This browser could not log you in. Try a newer one.');
+    }
+  });
+  $('#demo-login').addEventListener('click', () => openLogin());
+  $('#login-demo').addEventListener('click', () => { if (demo) closeDialog('#login'); else leaveAccount(); });
+
+  $('#logout-btn').addEventListener('click', async () => {
+    const waiting = state.outbox.length;
+    if (waiting && !(await confirmDialog(
+      'Log out now?',
+      `Entries not sent yet: ${waiting}. They stay on this phone and go out when you log in again.`,
+      'Log out',
+    ))) return;
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch (err) {
+      if (err.kind !== 'auth') { accountError(`Couldn't log out: ${err.message}`); return; }
+    }
+    leaveAccount();
+  });
+  function accountError(message) {
+    $('#account-error').textContent = message || '';
+    $('#account-error').hidden = !message;
+  }
+  let inviteLink = '';
+  $('#invite-btn').addEventListener('click', async () => {
+    accountError('');
+    try {
+      const { data } = await api('/auth/invite', { method: 'POST' });
+      inviteLink = `${window.location.origin}/#join=${data.code}`;
+      $('#invite-text').textContent = account.partner
+        ? `${data.person} opens the link, or taps Log in and “I have a code”, and sets a new password. Works once, for ${data.hours} hours.`
+        : `${data.person} opens the link, or taps Log in and “I have a code”. Works once, for ${data.hours} hours.`;
+      $('#invite-code').textContent = data.code;
+      $('#invite-share').textContent = navigator.share ? 'Share the link' : 'Copy the link';
+      $('#invite-box').hidden = false;
+    } catch (err) {
+      accountError(`Couldn't make a code: ${err.message}`);
+    }
+  });
+  $('#invite-share').addEventListener('click', async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'MiyaBiwi Wallet', url: inviteLink });
+      else { await navigator.clipboard.writeText(inviteLink); showToast('Link copied'); }
+    } catch (err) {
+      if (err.name !== 'AbortError') accountError('Couldn\'t share the link. Send the code instead.');
+    }
+  });
   $('#sync-chip').addEventListener('click', () => {
     flushOutbox();
     const first = document.querySelector('[data-outbox]');
     if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
-  $('#banner-action').addEventListener('click', () => window.location.reload());
 
   // ------------------------------------------------------------------
   // Period bar, filters, list actions
@@ -4063,7 +4297,9 @@
     if (state.ui.tab === 'analytics') loadAnalytics();
     if (state.ui.tab === 'bundles') loadBundles();
   });
-  window.addEventListener('offline', () => showBanner('You are offline. New expenses stay on this phone and sync when you are back online.'));
+  window.addEventListener('offline', () => {
+    if (!demo) showBanner('You are offline. New expenses stay on this phone and sync when you are back online.');
+  });
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (state.ui.tab === 'analytics') {
@@ -4096,8 +4332,60 @@
     state.ui.micMode = 'keyboard';
     statusMessage = VOICE_MESSAGES.unsupported;
   }
-  state.outbox = readOutbox();
-  if (!state.profile) $('#welcome').hidden = false;
+
+  /** Asks the server who this is. Returns null when it cannot be reached. */
+  async function fetchMe() {
+    try {
+      const { data } = await api('/me', { timeoutMs: 6000 });
+      account.signupsOpen = data.signups_open === true;
+      return data;
+    } catch { return null; }
+  }
+  /** The code in an invite link, taken out of the address bar. */
+  function takeJoinCode() {
+    const code = (window.location.hash.match(/^#join=([\w-]+)$/) || [])[1];
+    if (code) history.replaceState(null, '', window.location.pathname);
+    return code;
+  }
+  function openInvite(code) {
+    $('#login-code').value = code;
+    openLogin('join', account.member ? 'This phone is already logged in. Setting up this login replaces it here.' : '');
+  }
+  window.addEventListener('hashchange', () => { const code = takeJoinCode(); if (code) openInvite(code); });
+  const joinCode = takeJoinCode();
+  const usedBefore = storageGet(STORAGE.user) !== null;
+  if (account.member) {
+    // Start at once, also offline, and check the login on the side.
+    fetchMe().then((me) => {
+      if (!me) return;
+      if (!me.member) { askLoginAgain(); return; }
+      account.partner = me.partner;
+      if (me.member.id !== account.member.id || me.member.person !== account.member.person) { enterAs(me.member); return; }
+      account.member = me.member;
+      storageSet(STORAGE.account, JSON.stringify(me.member));
+      drawProfile();
+    });
+  } else {
+    // The cookie can outlive the note on this phone, so ask before showing the demo.
+    const me = await fetchMe();
+    if (me && me.member) {
+      account.member = me.member;
+      account.partner = me.partner;
+      state.profile = me.member.person;
+      storageSet(STORAGE.account, JSON.stringify(me.member));
+    } else {
+      demo = createDemo({ today: () => istToday() });
+      state.profile = state.profile || 'Wife';
+      $('#demo-bar').hidden = false;
+    }
+  }
+  if (joinCode) {
+    openInvite(joinCode);
+  } else if (demo && usedBefore) {
+    // A phone from before logins existed: its owners should not mistake the demo for their wallet.
+    openLogin('login', 'Your wallet now needs a login. First time? Tap “I have a code”.');
+  }
+  state.outbox = account.member ? readOutbox() : [];
   drawProfile();
   drawMic();
   drawTab();
@@ -4108,9 +4396,10 @@
   flushOutbox();
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works without offline caching */ });
-    });
+    const register = () => navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works without offline caching */ });
+    // Checking the login can outlast the load event.
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register);
   }
   </script>
 </body>

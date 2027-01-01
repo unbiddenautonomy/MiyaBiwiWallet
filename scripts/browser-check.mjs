@@ -3,7 +3,7 @@
 // interactive charts and the Analytics tab, and check 9: the Bundles tab (cash taken out in bundles).
 //
 // Run it while a local server with a fresh database is up:
-//   npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"
+//   npm run dev:check
 //   node scripts/browser-check.mjs
 //
 // It is not part of `npm test` or the GitHub workflow. It uses the Playwright already installed
@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { AUTH, deriveKey } from '../public/shared/auth.js';
 import { addDays, addMonths, formatDate, istToday, rangeFor } from '../public/shared/dates.js';
 
 const BASE = (process.env.MBW_BASE_URL || 'http://127.0.0.1:8787').replace(/\/$/, '');
@@ -35,10 +36,29 @@ async function loadPlaywright() {
 // ---------------------------------------------------------------------------
 // Server helpers: seed and clean rows through the API, as another phone would
 // ---------------------------------------------------------------------------
+// The code behind the hash in `npm run dev:check`. It opens a local test database and nothing else.
+const SETUP_CODE = 'TEST-0WNE-RSET-VPC0-DE00';
+const WIFE = { email: 'wife@example.com', password: 'wife password' };
+let member = null; // set by logIn(): what the server says about the test login
+let sessionCookie = '';
+
+/** Logs the script in as Wife of household 1, setting that login up on a fresh database. */
+async function logIn() {
+  const key = await deriveKey(WIFE.email, WIFE.password);
+  const send = (route, body) => fetch(`${BASE}/api/auth/${route}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  let res = await send('join', { code: SETUP_CODE, person: 'Wife', email: WIFE.email, key });
+  if (!res.ok) res = await send('login', { email: WIFE.email, key });
+  assert.ok(res.ok, `log in: ${await res.clone().text()}`);
+  sessionCookie = res.headers.get('Set-Cookie').split(';')[0];
+  member = (await res.json()).member;
+}
+
 async function apiCall(method, urlPath, body) {
   const res = await fetch(`${BASE}/api${urlPath}`, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    headers: { Cookie: sessionCookie, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
@@ -148,13 +168,20 @@ function installMockRecognizer() {
 
 let browser;
 
-async function open({ size = PHONE, timezoneId = 'Asia/Kolkata', clockAt = null, voice = 'mock', storage = {}, before } = {}) {
+async function open({ size = PHONE, timezoneId = 'Asia/Kolkata', clockAt = null, voice = 'mock', storage = {}, before, guest = false } = {}) {
   const context = await browser.newContext({
     viewport: size, hasTouch: true, isMobile: true, locale: 'en-IN', timezoneId,
     serviceWorkers: 'block', acceptDownloads: true, deviceScaleFactor: 1,
   });
+  if (!guest) {
+    const [name, value] = sessionCookie.split('=');
+    await context.addCookies([{ name, value, url: BASE, httpOnly: true, sameSite: 'Strict' }]);
+    storage = { 'mbw.account': JSON.stringify(member), ...storage };
+  }
   await context.addInitScript((extra) => {
-    localStorage.setItem('mbw.user', 'Wife');
+    // Once per context: a page that logs in or out must find what it stored itself.
+    if (localStorage.getItem('test.ready')) return;
+    localStorage.setItem('test.ready', '1');
     for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, v);
   }, storage);
   if (voice === 'mock') await context.addInitScript(installMockRecognizer);
@@ -237,7 +264,7 @@ async function withPage(options, fn) {
 // ---------------------------------------------------------------------------
 const results = [];
 async function row(id, fn) {
-  if (ONLY && !ONLY.has(id) && !ONLY.has(id.replace(/@.*/, ''))) return;
+  if (ONLY && !ONLY.has(id) && !id.replace(/@.*/, '').split(',').some((part) => ONLY.has(part))) return;
   const started = Date.now();
   try {
     await wipe();
@@ -1249,6 +1276,125 @@ async function checks() {
     });
   }
 
+  // ---------------------------------------------------------------- Check 10: logins and the guest demo
+  const everything = async () => JSON.stringify([
+    await serverRows(), (await apiCall('GET', '/incomes')).data, (await apiCall('GET', '/bundles')).data, (await apiCall('GET', '/settings')).data,
+  ]);
+  const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+  await row('G1', async () => {
+    await seed([{ text: 'Secret dinner', paise: 77700, category: 'Dining Out', date: TODAY() }]);
+    const before = await everything();
+    await withPage({ guest: true }, async ({ context, page, log }) => {
+      await ready(page);
+      assert.ok(await shown(page, '#demo-bar'), 'the demo says it is one');
+      assert.equal(await shown(page, '#login'), false, 'a new guest lands straight in the demo');
+      assert.ok((await listedExpenses(page)).length >= 3, 'sample entries');
+      assert.ok(!(await page.content()).includes('Secret dinner'));
+      await addText(page, 'chai 77');
+      await waitFor('guest entry listed', () => listedExpenses(page), (v) => v.some((t) => /chai/i.test(t) && t.includes('₹77')));
+      await page.click('[data-tab="analytics"]');
+      await page.waitForSelector('#an-hero', { state: 'visible' });
+      await waitFor('analytics drawn', () => text(page, '#analytics-view'), (v) => v.includes('Salary'));
+      await page.click('[data-tab="bundles"]');
+      await waitFor('sample bundles', () => text(page, '#bundles-view'), (v) => v.includes('locker'));
+      await addText(page, '2 bundles yesterday');
+      await waitFor('guest bundle', () => text(page, '#toast-text'), (v) => v.includes('Added 2 bundles'));
+      await page.click('[data-tab="spending"]');
+      const paths = [...new Set(log.requests.map((r) => `${r.method} ${new URL(r.url).pathname}`))];
+      assert.deepEqual(paths, ['GET /api/me'], 'a guest sends nothing but the login check');
+      assert.deepEqual(await context.cookies(), []);
+      const stored = await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage));
+      assert.ok(!/chai|outbox/i.test(stored), stored);
+      await page.reload();
+      await ready(page);
+      assert.ok(!(await listedExpenses(page)).some((t) => /chai/i.test(t)), 'a reload starts the demo over');
+    });
+    assert.equal(await everything(), before, 'the couple\'s data did not change');
+  });
+
+  await row('G2', async () => {
+    // A phone from before logins, with an entry that was never sent.
+    const id = randomUUID();
+    const fields = { user_name: 'Wife', description: 'Old chai', amount_paise: 2000, category: 'Dining Out', is_auto_categorized: 1, expense_date: TODAY(), raw_text: 'old chai 20' };
+    const outbox = [{ client_id: id, status: 'queued', attempts: 1, fields, payload: { client_id: id, user_name: 'Wife', text: 'old chai 20', today: TODAY() } }];
+    await withPage({ guest: true, storage: { 'mbw.user': 'Wife', 'mbw.outbox.v1': JSON.stringify(outbox) } }, async ({ page }) => {
+      await page.waitForSelector('#login:not([hidden])');
+      await page.click('#login-demo');
+      await addText(page, 'demo tea 11');
+      await waitFor('demo entry', () => listedExpenses(page), (v) => v.some((t) => /demo tea/i.test(t)));
+      assert.equal((await serverRows()).length, 0, 'the old entry waits for a login');
+      await page.click('#demo-login');
+      await page.fill('#login-email', WIFE.email);
+      await page.fill('#login-password', 'not the password');
+      await page.click('#login-submit');
+      await waitText(page, '#login-error', 'That email and password do not match.', 15000);
+      await page.fill('#login-password', WIFE.password);
+      await page.click('#login-submit');
+      await page.waitForSelector('#demo-bar', { state: 'hidden', timeout: 15000 });
+      await waitFor('the old entry is sent', serverRows, (v) => v.length === 1 && v[0].description === 'Old chai');
+      assert.ok(!(await listedExpenses(page)).some((t) => /demo tea|Swiggy/i.test(t)), 'nothing from the demo came along');
+      // Log out: back to the demo, and nothing of theirs is left.
+      await page.click('#profile-chip');
+      assert.match(await text(page, '#account'), /Logged in as Wife wife@example.com/);
+      await page.click('#logout-btn');
+      await page.waitForSelector('#demo-bar:not([hidden])');
+      await ready(page);
+      assert.equal(await shown(page, '#login'), false);
+      assert.ok(!(await listedExpenses(page)).some((t) => /old chai/i.test(t)));
+    });
+  });
+
+  await row('G3', async () => {
+    // A login that ended elsewhere: entries wait on the phone and go out after logging in again.
+    await withPage({}, async ({ context, page }) => {
+      await ready(page);
+      await context.clearCookies();
+      await addText(page, 'late chai 30');
+      await page.waitForSelector('#login:not([hidden])');
+      await page.click('#login [aria-label="Close"]');
+      await waitText(page, '#banner-text', 'You are logged out on this phone.');
+      await waitFor('entry waits', () => listed(page), (v) => v.some((t) => /late chai/i.test(t) && t.includes('Waiting to sync')));
+      await page.click('#banner-action');
+      await page.fill('#login-email', WIFE.email);
+      await page.fill('#login-password', WIFE.password);
+      await page.click('#login-submit');
+      await waitFor('entry sent', serverRows, (v) => v.length === 1 && /late chai/i.test(v[0].description), 15000);
+    });
+  });
+
+  await row('G4', async () => {
+    // Invite the partner; they set a login up from the link on a second phone.
+    await withPage({}, async ({ page }) => {
+      await ready(page);
+      await page.click('#profile-chip');
+      await page.click('#invite-btn');
+      await page.waitForSelector('#invite-box:not([hidden])');
+      const code = await text(page, '#invite-code');
+      assert.match(code, /^\w{4}-\w{4}-\w{4}$/);
+      await withPage({ guest: true, size: SMALL }, async ({ page: other }) => {
+        await ready(other);
+        await other.goto(`${BASE}/#join=${code}`);
+        await other.waitForSelector('#login:not([hidden])');
+        assert.equal(await other.inputValue('#login-code'), code);
+        assert.equal(await shown(other, '#login-person'), false, 'the invite says who they are');
+        assert.ok(await noOverflow(other));
+        await other.fill('#login-email', 'husband@example.com');
+        await other.fill('#login-password', 'short');
+        await other.click('#login-submit');
+        await waitText(other, '#login-error', `Use at least ${AUTH.PASSWORD_MIN} characters.`);
+        await other.fill('#login-password', 'husband password');
+        await other.click('#login-submit');
+        await other.waitForSelector('#demo-bar', { state: 'hidden', timeout: 15000 });
+        await ready(other);
+        await addText(other, 'petrol 500');
+        await waitFor('his entry', serverRows, (v) => v.length === 1 && v[0].user_name === 'Husband');
+        await other.click('#profile-chip');
+        assert.match(await text(other, '#account'), /Logged in as Husband/);
+      });
+    });
+  });
+
   await row('L4@360x640', async () => {
     await withPage({ size: SMALL, storage: { 'mbw.view': 'week' } }, async ({ page }) => {
       await ready(page);
@@ -1283,9 +1429,10 @@ async function checks() {
 async function main() {
   const health = await apiCall('GET', '/health').catch(() => null);
   if (!health || health.status !== 200) {
-    console.error(`No server at ${BASE}. Start one with: npx wrangler dev --port 8787 --persist-to "$(mktemp -d)"`);
+    console.error(`No server at ${BASE}. Start one with: npm run dev:check`);
     process.exit(2);
   }
+  await logIn();
   const { chromium } = await loadPlaywright();
   browser = await chromium.launch();
   try {

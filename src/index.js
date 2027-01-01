@@ -1,9 +1,9 @@
 // MiyaBiwiWallet - Cloudflare Worker that serves the PWA (static assets) and a JSON API backed by D1.
 //
 // API routes:
-//   GET    /api/health
-//   GET    /api/categories
-//   POST   /api/parse                     preview what the smart parser understands (nothing is saved)
+//   GET    /api/health, /api/categories, POST /api/parse   open to everyone: they hold nobody's data
+//   GET    /api/me, POST /api/auth/...    logins (src/auth.js)
+// Everything below needs a login and only ever touches that login's household (env.household):
 //   GET    /api/expenses?start&end
 //   GET    /api/report?start&end[&cmp_start&cmp_end[&cmp_cut]]   rows plus totals for a period and the one before
 //   POST   /api/expenses                  idempotent on client_id
@@ -33,6 +33,8 @@ import { parseAmountInput, toPaise } from '../public/shared/money.js';
 import { normalizeCategory, parseExpenseText } from '../public/shared/parser.js';
 import { RESOLVE_ERRORS, isAllowedDate, resolveExpense, tidyDescription } from '../public/shared/resolve.js';
 import { summarize } from '../public/shared/summary.js';
+import { authRoute, requireMember } from './auth.js';
+import { HttpError, fail, readJson } from './http.js';
 import { migrate, schemaStatements } from './migrate.js';
 
 export { USERS, schemaStatements };
@@ -40,18 +42,6 @@ export { USERS, schemaStatements };
 const COLUMNS = `id, client_id, user_name, description, amount_paise, category, is_auto_categorized,
                  expense_date, raw_text, version, created_at, updated_at, deleted_at`;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-class HttpError extends Error {
-  constructor(status, code, message, { field, extra } = {}) {
-    super(message);
-    this.status = status;
-    this.code = code;
-    this.field = field;
-    this.extra = extra;
-  }
-}
-
-const fail = (status, code, message, field, extra) => new HttpError(status, code, message, { field, extra });
 
 // ---------------------------------------------------------------------------
 // CORS and responses
@@ -69,7 +59,7 @@ function corsHeaders(request, env) {
   const allowed = allowedOrigins(env);
   const headers = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Cf-Access-Jwt-Assertion',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Household',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -102,27 +92,6 @@ function errorBody(err) {
 const has = (body, key) => Object.prototype.hasOwnProperty.call(body, key);
 // On a create, a key that is missing, null or an empty string counts as absent.
 const presentOnCreate = (body, key) => has(body, key) && body[key] !== null && body[key] !== '';
-
-async function readJson(request) {
-  const type = request.headers.get('Content-Type') || '';
-  if (!type.toLowerCase().includes('application/json')) {
-    throw fail(415, 'unsupported_media_type', 'Send the body as JSON with Content-Type: application/json.');
-  }
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > LIMITS.BODY_MAX_BYTES) {
-    throw fail(413, 'body_too_large', `The request body is larger than ${LIMITS.BODY_MAX_BYTES} bytes.`);
-  }
-  let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = undefined;
-  }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw fail(400, 'invalid_json', 'The request body must be a JSON object.');
-  }
-  return body;
-}
 
 function parseUser(value) {
   const match = typeof value === 'string' ? USERS.find((u) => u.toLowerCase() === value.trim().toLowerCase()) : null;
@@ -232,10 +201,10 @@ async function listExpenses(request, env, url) {
   const { start, end } = readRange(url);
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM expenses
-      WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+      WHERE household_id = ?3 AND expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
       ORDER BY expense_date DESC, id DESC`,
   )
-    .bind(start, end)
+    .bind(start, end, env.household)
     .all();
   const expenses = results.map(toApi);
   const s = summarize(expenses);
@@ -272,9 +241,9 @@ async function report(request, env, url) {
     env.DB.prepare(
       `SELECT ${COLUMNS}
          FROM expenses
-        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        WHERE household_id = ?3 AND expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
         ORDER BY expense_date DESC, id DESC`,
-    ).bind(range.start, range.end),
+    ).bind(range.start, range.end, env.household),
   ];
   if (compare) {
     statements.push(env.DB.prepare(
@@ -283,9 +252,9 @@ async function report(request, env, url) {
               COUNT(*)                 AS n,
               SUM(is_auto_categorized) AS auto_n
          FROM expenses
-        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        WHERE household_id = ?3 AND expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
         GROUP BY expense_date, user_name, category`,
-    ).bind(compare.start, compare.end));
+    ).bind(compare.start, compare.end, env.household));
   }
   // One batch, so both periods come from one snapshot.
   const [current, previous] = await env.DB.batch(statements);
@@ -343,20 +312,20 @@ async function createExpense(request, env) {
   if (!clientId) {
     // Pages cached before this release send no client_id.
     const row = await env.DB.prepare(
-      `INSERT INTO expenses (user_name, description, amount_paise, category, is_auto_categorized, expense_date, raw_text)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      `INSERT INTO expenses (user_name, description, amount_paise, category, is_auto_categorized, expense_date, raw_text, household_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
        RETURNING ${COLUMNS}`,
-    ).bind(...values).first();
+    ).bind(...values, env.household).first();
     return json(request, env, { expense: toApi(row) }, 201);
   }
 
   const [inserted, selected] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO expenses (client_id, user_name, description, amount_paise, category, is_auto_categorized, expense_date, raw_text)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+      `INSERT INTO expenses (client_id, user_name, description, amount_paise, category, is_auto_categorized, expense_date, raw_text, household_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
        ON CONFLICT DO NOTHING`,
-    ).bind(clientId, ...values),
-    env.DB.prepare(`SELECT ${COLUMNS} FROM expenses WHERE client_id = ?1`).bind(clientId),
+    ).bind(clientId, ...values, env.household),
+    env.DB.prepare(`SELECT ${COLUMNS} FROM expenses WHERE client_id = ?1 AND household_id = ?2`).bind(clientId, env.household),
   ]);
   const created = inserted.meta.changes === 1;
   // The first write wins: a retry gets the stored row back, even if it was deleted since.
@@ -364,7 +333,7 @@ async function createExpense(request, env) {
 }
 
 async function currentRow(env, id) {
-  return env.DB.prepare(`SELECT ${COLUMNS} FROM expenses WHERE id = ?1`).bind(id).first();
+  return env.DB.prepare(`SELECT ${COLUMNS} FROM expenses WHERE id = ?1 AND household_id = ?2`).bind(id, env.household).first();
 }
 
 const notFound = () => fail(404, 'not_found', 'That expense no longer exists.');
@@ -411,16 +380,16 @@ async function updateExpense(request, env, id) {
   }
 
   // Only a chosen or confirmed category clears the ✨ flag. Other edits leave it alone.
-  const assignments = sets.map(([column], k) => `${column} = ?${k + 3}`);
+  const assignments = sets.map(([column], k) => `${column} = ?${k + 4}`);
   if (has(body, 'category') || confirmCategory) assignments.push('is_auto_categorized = 0');
   const row = await env.DB.prepare(
     `UPDATE expenses
         SET ${assignments.join(', ')},
             version = version + 1,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NULL AND (?2 IS NULL OR version = ?2)
+      WHERE id = ?1 AND household_id = ?3 AND deleted_at IS NULL AND (?2 IS NULL OR version = ?2)
       RETURNING ${COLUMNS}`,
-  ).bind(id, expectedVersion, ...sets.map(([, value]) => value)).first();
+  ).bind(id, expectedVersion, env.household, ...sets.map(([, value]) => value)).first();
   if (row) return json(request, env, { expense: toApi(row) });
 
   const current = await currentRow(env, id);
@@ -434,9 +403,9 @@ async function deleteExpense(request, env, id) {
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
             version = version + 1,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NULL
+      WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL
       RETURNING id`,
-  ).bind(id).first();
+  ).bind(id, env.household).first();
   if (!row) throw notFound();
   return json(request, env, { deleted: true, id });
 }
@@ -447,9 +416,9 @@ async function restoreExpense(request, env, id) {
         SET deleted_at = NULL,
             version = version + 1,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NOT NULL
+      WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NOT NULL
       RETURNING ${COLUMNS}`,
-  ).bind(id).first();
+  ).bind(id, env.household).first();
   if (row) return json(request, env, { expense: toApi(row) });
   // A repeated undo is harmless: a live row comes back as it is.
   const current = await currentRow(env, id);
@@ -524,9 +493,9 @@ const incomeNotFound = () => fail(404, 'not_found', 'That income entry no longer
 
 async function listIncomes(request, env) {
   const { results } = await env.DB.prepare(
-    `SELECT ${INCOME_COLUMNS} FROM incomes WHERE deleted_at IS NULL
+    `SELECT ${INCOME_COLUMNS} FROM incomes WHERE household_id = ?1 AND deleted_at IS NULL
       ORDER BY kind, start_date DESC, id DESC`,
-  ).all();
+  ).bind(env.household).all();
   return json(request, env, { incomes: results.map(incomeToApi) });
 }
 
@@ -542,12 +511,12 @@ async function createIncome(request, env) {
 
   const [inserted, selected] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO incomes (client_id, user_name, description, amount_paise, kind, start_date)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+      `INSERT INTO incomes (client_id, user_name, description, amount_paise, kind, start_date, household_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
        ON CONFLICT DO NOTHING
        RETURNING ${INCOME_COLUMNS}`,
-    ).bind(clientId, user, description, amount, kind, start),
-    env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE client_id = ?1`).bind(clientId),
+    ).bind(clientId, user, description, amount, kind, start, env.household),
+    env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE client_id = ?1 AND household_id = ?2`).bind(clientId, env.household),
   ]);
   if (inserted.results.length) return json(request, env, { income: incomeToApi(inserted.results[0]) }, 201);
   return json(request, env, { income: incomeToApi(selected.results[0]), duplicate: true }, 200);
@@ -560,7 +529,7 @@ async function createIncome(request, env) {
  */
 async function updateIncome(request, env, id) {
   const body = await readJson(request);
-  const current = await env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+  const current = await env.DB.prepare(`SELECT ${INCOME_COLUMNS} FROM incomes WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL`).bind(id, env.household).first();
   if (!current) throw incomeNotFound();
   if (has(body, 'expected_version')) {
     if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 1) {
@@ -594,9 +563,9 @@ async function updateIncome(request, env, id) {
     `UPDATE incomes
         SET amount_paise = ?3, description = ?4, user_name = ?5, start_date = ?6, end_date = ?7,
             version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND version = ?2 AND deleted_at IS NULL
+      WHERE id = ?1 AND household_id = ?8 AND version = ?2 AND deleted_at IS NULL
       RETURNING ${INCOME_COLUMNS}`,
-  ).bind(id, version, row.amount_paise, row.description, row.user_name, row.start_date, row.end_date);
+  ).bind(id, version, row.amount_paise, row.description, row.user_name, row.start_date, row.end_date, env.household);
 
   if (!split) {
     const row = await update(next, current.version).first();
@@ -608,10 +577,10 @@ async function updateIncome(request, env, id) {
   const [ended, inserted] = await env.DB.batch([
     update(before, current.version),
     env.DB.prepare(
-      `INSERT INTO incomes (user_name, description, amount_paise, kind, start_date, end_date)
-       VALUES (?1, ?2, ?3, 'monthly', ?4, ?5)
+      `INSERT INTO incomes (user_name, description, amount_paise, kind, start_date, end_date, household_id)
+       VALUES (?1, ?2, ?3, 'monthly', ?4, ?5, ?6)
        RETURNING ${INCOME_COLUMNS}`,
-    ).bind(next.user_name, next.description, next.amount_paise, split, current.end_date),
+    ).bind(next.user_name, next.description, next.amount_paise, split, current.end_date, env.household),
   ]);
   if (!ended.results.length) throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.');
   return json(request, env, { income: incomeToApi(inserted.results[0]), previous: incomeToApi(ended.results[0]) });
@@ -622,15 +591,15 @@ async function deleteIncome(request, env, id) {
     `UPDATE incomes
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NULL
+      WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL
       RETURNING id`,
-  ).bind(id).first();
+  ).bind(id, env.household).first();
   if (!row) throw incomeNotFound();
   return json(request, env, { deleted: true, id });
 }
 
 async function readGoal(env) {
-  const row = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'savings_goal_paise'`).first();
+  const row = await env.DB.prepare(`SELECT value FROM settings WHERE household_id = ?1 AND key = 'savings_goal_paise'`).bind(env.household).first();
   const n = row ? Number(row.value) : NaN;
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
@@ -644,14 +613,14 @@ async function putSettings(request, env) {
   if (!has(body, 'savings_goal_paise')) throw fail(400, 'nothing_to_update', 'Send savings_goal_paise.');
   const goal = body.savings_goal_paise;
   if (goal === null || goal === 0) {
-    await env.DB.prepare(`DELETE FROM settings WHERE key = 'savings_goal_paise'`).run();
+    await env.DB.prepare(`DELETE FROM settings WHERE household_id = ?1 AND key = 'savings_goal_paise'`).bind(env.household).run();
     return json(request, env, { savings_goal_paise: null });
   }
   const paise = parseIncomeAmount(goal);
   await env.DB.prepare(
-    `INSERT INTO settings (key, value) VALUES ('savings_goal_paise', ?1)
-     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-  ).bind(String(paise)).run();
+    `INSERT INTO settings (household_id, key, value) VALUES (?2, 'savings_goal_paise', ?1)
+     ON CONFLICT (household_id, key) DO UPDATE SET value = excluded.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  ).bind(String(paise), env.household).run();
   return json(request, env, { savings_goal_paise: paise });
 }
 
@@ -663,22 +632,22 @@ async function analytics(request, env, url) {
     env.DB.prepare(
       `SELECT expense_date, user_name, category, SUM(amount_paise) AS amount_paise, COUNT(*) AS n
          FROM expenses
-        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        WHERE household_id = ?3 AND expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
         GROUP BY expense_date, user_name, category`,
-    ).bind(start, end),
+    ).bind(start, end, env.household),
     env.DB.prepare(
       `SELECT ${INCOME_COLUMNS} FROM incomes
-        WHERE deleted_at IS NULL AND start_date <= ?2 AND (end_date IS NULL OR end_date >= ?1)
+        WHERE household_id = ?3 AND deleted_at IS NULL AND start_date <= ?2 AND (end_date IS NULL OR end_date >= ?1)
         ORDER BY kind, start_date DESC, id DESC`,
-    ).bind(start, end),
-    env.DB.prepare(`SELECT value FROM settings WHERE key = 'savings_goal_paise'`),
+    ).bind(start, end, env.household),
+    env.DB.prepare(`SELECT value FROM settings WHERE household_id = ?1 AND key = 'savings_goal_paise'`).bind(env.household),
     env.DB.prepare(
       `SELECT description, amount_paise, expense_date, category, user_name
          FROM expenses
-        WHERE expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
+        WHERE household_id = ?3 AND expense_date BETWEEN ?1 AND ?2 AND deleted_at IS NULL
         ORDER BY amount_paise DESC, id DESC
         LIMIT 3`,
-    ).bind(month, end),
+    ).bind(month, end, env.household),
   ]);
   const goalValue = goal.results.length ? Number(goal.results[0].value) : NaN;
   const incomeRows = incomes.results.map(incomeToApi);
@@ -735,9 +704,9 @@ function parseBundleNoteField(value) {
 
 async function listBundles(request, env) {
   const { results } = await env.DB.prepare(
-    `SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE deleted_at IS NULL
+    `SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE household_id = ?1 AND deleted_at IS NULL
       ORDER BY withdrawn_on DESC, id DESC LIMIT 5000`,
-  ).all();
+  ).bind(env.household).all();
   return json(request, env, { bundles: results.map(bundleToApi) });
 }
 
@@ -763,12 +732,12 @@ async function createBundle(request, env) {
   const f = r.fields;
   const [inserted, selected] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO cash_bundles (client_id, user_name, amount_paise, withdrawn_on, note, raw_text)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+      `INSERT INTO cash_bundles (client_id, user_name, amount_paise, withdrawn_on, note, raw_text, household_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
        ON CONFLICT DO NOTHING
        RETURNING ${BUNDLE_COLUMNS}`,
-    ).bind(clientId, user, f.amount_paise, f.withdrawn_on, f.note, f.raw_text),
-    env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE client_id = ?1`).bind(clientId),
+    ).bind(clientId, user, f.amount_paise, f.withdrawn_on, f.note, f.raw_text, env.household),
+    env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE client_id = ?1 AND household_id = ?2`).bind(clientId, env.household),
   ]);
   if (inserted.results.length) return json(request, env, { bundle: bundleToApi(inserted.results[0]) }, 201);
   return json(request, env, { bundle: bundleToApi(selected.results[0]), duplicate: true }, 200);
@@ -776,7 +745,7 @@ async function createBundle(request, env) {
 
 async function updateBundle(request, env, id) {
   const body = await readJson(request);
-  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL`).bind(id, env.household).first();
   if (!current) throw bundleNotFound();
   if (has(body, 'expected_version')) {
     if (!Number.isSafeInteger(body.expected_version) || body.expected_version < 1) {
@@ -799,15 +768,15 @@ async function updateBundle(request, env, id) {
   if (has(body, 'user_name')) next.user_name = parseUser(body.user_name);
   const keys = Object.keys(next);
   if (!keys.length) throw fail(400, 'nothing_to_update', 'Send at least one field to change.');
-  const sets = keys.map((k, i) => `${k} = ?${i + 3}`).join(', ');
+  const sets = keys.map((k, i) => `${k} = ?${i + 4}`).join(', ');
   const row = await env.DB.prepare(
     `UPDATE cash_bundles
         SET ${sets}, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND version = ?2 AND deleted_at IS NULL
+      WHERE id = ?1 AND household_id = ?3 AND version = ?2 AND deleted_at IS NULL
       RETURNING ${BUNDLE_COLUMNS}`,
-  ).bind(id, current.version, ...keys.map((k) => next[k])).first();
+  ).bind(id, current.version, env.household, ...keys.map((k) => next[k])).first();
   if (!row) {
-    const now = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND deleted_at IS NULL`).bind(id).first();
+    const now = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL`).bind(id, env.household).first();
     if (!now) throw bundleNotFound();
     throw fail(409, 'version_conflict', 'Changed on the other phone. Check and save again.', undefined, { bundle: bundleToApi(now) });
   }
@@ -819,9 +788,9 @@ async function deleteBundle(request, env, id) {
     `UPDATE cash_bundles
         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), version = version + 1,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NULL
+      WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NULL
       RETURNING id`,
-  ).bind(id).first();
+  ).bind(id, env.household).first();
   if (!row) throw bundleNotFound();
   return json(request, env, { deleted: true, id });
 }
@@ -830,11 +799,11 @@ async function restoreBundle(request, env, id) {
   const row = await env.DB.prepare(
     `UPDATE cash_bundles
         SET deleted_at = NULL, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ?1 AND deleted_at IS NOT NULL
+      WHERE id = ?1 AND household_id = ?2 AND deleted_at IS NOT NULL
       RETURNING ${BUNDLE_COLUMNS}`,
-  ).bind(id).first();
+  ).bind(id, env.household).first();
   if (row) return json(request, env, { bundle: bundleToApi(row) });
-  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1`).bind(id).first();
+  const current = await env.DB.prepare(`SELECT ${BUNDLE_COLUMNS} FROM cash_bundles WHERE id = ?1 AND household_id = ?2`).bind(id, env.household).first();
   if (!current) throw bundleNotFound();
   return json(request, env, { bundle: bundleToApi(current) });
 }
@@ -845,24 +814,35 @@ async function restoreBundle(request, env, id) {
 
 const methodNotAllowed = () => fail(405, 'method_not_allowed', 'Method not allowed.');
 
-async function route(request, env, schema) {
+async function route(request, bindings, schema) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method.toUpperCase();
 
   if (path === '/api/health') {
     if (method !== 'GET') throw methodNotAllowed();
-    const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM expenses WHERE deleted_at IS NULL').first();
-    return json(request, env, { ok: true, expenses: row.n, today: istToday(), schema_version: schema.version });
+    return json(request, bindings, { ok: true, today: istToday(), schema_version: schema.version });
   }
   if (path === '/api/categories') {
     if (method !== 'GET') throw methodNotAllowed();
-    return json(request, env, { categories: CATEGORIES, users: USERS });
+    return json(request, bindings, { categories: CATEGORIES, users: USERS });
   }
   if (path === '/api/parse') {
     if (method !== 'POST') throw methodNotAllowed();
-    return previewParse(request, env);
+    return previewParse(request, bindings);
   }
+  const auth = await authRoute(path, request, bindings);
+  if (auth) {
+    const res = json(request, bindings, auth.data, auth.status);
+    if (auth.cookie) res.headers.append('Set-Cookie', auth.cookie);
+    return res;
+  }
+
+  // From here on every route reads or writes a couple's data, so it needs a login. Each query filters
+  // on env.household, which only the session can set.
+  const member = await requireMember(request, bindings);
+  const env = { DB: bindings.DB, ALLOWED_ORIGINS: bindings.ALLOWED_ORIGINS, household: member.household_id };
+
   if (path === '/api/report') {
     if (method !== 'GET') throw methodNotAllowed();
     return report(request, env, url);
